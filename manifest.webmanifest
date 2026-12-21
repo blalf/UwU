@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "UwU Sport",
+  "short_name": "UwU",
+  "description": "Suivi de stats de sport, tout en local.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#e6eaee",
+  "theme_color": "#e6eaee",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
