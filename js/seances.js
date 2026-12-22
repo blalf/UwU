@@ -56,7 +56,7 @@ export function seancePage(id, header) {
       const last = !e && st.entriesOf(n.id).find((o) => o.seance !== id && o.at < (s.end || Infinity));
       if (last) ghosts = true;
       return h('tr', { 'data-c': colorOf(n), class: e ? 'done' : '' },
-        h('th', { scope: 'row' }, h('button', { type: 'button', 'aria-label': `${n.name}, ${e ? 'modifier' : 'noter'}`, onclick: () => entryForm(n.id, n.multi && !s.end ? null : e?.id, id) }, h('i', {}, icon(e ? 'check' : 'plus')), h('span', {}, n.name))),
+        h('th', { scope: 'row' }, h('button', { type: 'button', 'aria-label': `${n.name}, ${e ? 'modifier' : 'noter'}`, onclick: () => entryForm(n.id, e?.id, id) }, h('i', {}, icon(e ? 'check' : 'plus')), h('span', {}, n.name))),
         ...(e ? cells(e.sets, n) : last ? cells(last.sets, n, 'ghost') : [h('td', { class: 'ghost never' }, h('span', {}, 'Jamais fait'))]));
     };
     return done.length ? done.map(row) : [row()];

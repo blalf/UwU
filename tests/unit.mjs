@@ -25,6 +25,8 @@ assert(!(d.nodes.get('a').parent && d.nodes.get('b').parent)); assert.equal(d.no
 assert.throws(() => st.normalize({ foo: 1 }));
 const vit = { id: 'w', name: 'Vitesse', unit: 'km/h', kind: 'number', better: 'up', auto: { op: 'div', a: 'd', b: 't' } }, C = [t, km, vit];
 assert.equal(x.entryValue({ sets: [{ d: 10, t: 3000 }] }, vit, C), 12); assert.equal(x.entryValue({ sets: [{ d: 10, t: 3000, w: 11 }] }, vit, C), 11); assert.equal(x.entryValue({ sets: [{ d: 10 }] }, vit, C), null);
+const mig = st.speedToPace({ nodes: [{ id: 'x', type: 'exo', fields: C }], entries: [{ id: '1', exo: 'x', sets: [{ d: 10, t: 3000 }, { w: 12 }] }] }), P = mig.nodes[0].fields;
+assert.equal(x.fmt(x.setValue(mig.entries[0].sets[0], P[2], P), P[2], P), '5:00 min/km'); assert.equal(x.fmt(x.setValue(mig.entries[0].sets[1], P[2], P), P[2], P), '5:00 min/km');
 const n2 = st.normalize({ nodes: [{ id: 'x', type: 'exo', name: 'X', fields: C }], entries: [{ id: '1', exo: 'x', at: 5, seance: 's' }, { id: '2', exo: 'x', at: 5, seance: 'non' }], seances: [{ id: 's', at: 1, exos: ['x', 'x'] }] });
 assert.equal(n2.entries.get('1').seance, 's'); assert.equal(n2.entries.get('2').seance, null); assert.deepEqual(n2.seances.get('s').exos, ['x']); assert.deepEqual(n2.nodes.get('x').fields[2].auto, vit.auto);
 assert.deepEqual(x.parts({ k: 40, r: 10 }, { fields: [r, { ...kg, main: true }] }).map((p) => [p.v, p.u, p.main]), [['10', 'reps', false], ['40', 'kg', true]]);

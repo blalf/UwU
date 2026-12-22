@@ -12,7 +12,7 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 /* ---------- morceaux communs ---------- */
 function exoRow(n) {
-  const last = st.entriesOf(n.id)[0], draft = st.getMeta('draft:' + n.id);
+  const last = st.entriesOf(n.id)[0], draft = st.draftOf(n.id);
   return h('li', { class: 'exo', 'data-c': colorOf(n) },
     h('a', { href: `#/e/${n.id}` }, disc(n, colorOf(n)),
       h('span', { class: 'txt' }, h('strong', {}, n.name), h('small', {}, draft ? 'Saisie en cours' : last ? `${x.summary(last, n)}, ${x.ago(last.at)}` : 'Rien d\'enregistré'))),
@@ -49,7 +49,7 @@ function home() {
     h('img', { src: 'icons/icon.svg', alt: '', width: 120, height: 120 }),
     h('p', {}, 'C\'est vide, à toi de tout créer. Commence par une catégorie pour ranger tes exos, ou par un exo direct.'),
     btn('Créer une catégorie', () => nodeForm({ type: 'cat' }), 'main'), btn('Créer un exo', () => nodeForm({ type: 'exo' }), 'plain'),
-    btn('Remettre Course à pied et Musculation', guard(async () => { await addPresets(); render(); }), 'plain'),
+    btn('Remettre les modèles', guard(async () => { await addPresets(); render(); }), 'plain'),
     btn('Récupérer une sauvegarde', importFile, 'plain'))];
   const recent = [...new Set([...S.meta.keys()].filter((k) => k.startsWith('draft:')).map((k) => k.slice(6)).concat(es.map((e) => e.exo)))].map(node).filter(Boolean).slice(0, 4);
   return [
@@ -73,7 +73,7 @@ function category(id) {
 function exercise(id) {
   const n = node(id); if (!n || n.type !== 'exo') return missing();
   const es = st.entriesOf(id), more = h('ul', { class: 'list entries' }, es.slice(0, 30).map((e) => entryRow(e)));
-  const label = st.getMeta('draft:' + id) ? 'Reprendre la saisie en cours' : st.current(id, st.openSeance()?.id) ? 'Ajouter une série' : 'Noter';
+  const label = st.draftOf(id) ? 'Reprendre la saisie en cours' : 'Nouveau jour';
   return h('div', { 'data-c': colorOf(n) }, [
     header([n.emoji, n.name].filter(Boolean).join(' '), { up: n.parent ? `#/c/${n.parent}` : '#/', crumbs: st.path(id).slice(0, -1), actions: [iconBtn('edit', 'Gérer cet exo', () => nodeMenu(id))] }),
     btn(label, () => entryForm(id), 'main wide'),
@@ -137,7 +137,7 @@ function settings() {
           if (await confirmSheet('Restaurer cette copie ?', 'Elle remplace ce qui est dans l\'app. L\'état actuel est copié avant.', 'Restaurer')) { await st.importData(b.data, 'replace'); render(); toast('Copie restaurée.'); }
         }))))] : h('p', { class: 'muted' }, 'Pas encore de copie.'));
       }))), persisted),
-    h('section', {}, h('h2', {}, 'Modèles'), h('ul', { class: 'list entries' }, row('Remettre les modèles', 'Course à pied et Musculation, s\'ils ne sont plus à l\'accueil', guard(async () => { const n = await addPresets(); toast(n ? 'Modèles ajoutés à l\'accueil.' : 'Ils y sont déjà.'); })))),
+    h('section', {}, h('h2', {}, 'Modèles'), h('ul', { class: 'list entries' }, row('Remettre les modèles', 'Course à pied, Musculation et Calisthénie, s\'ils ne sont plus à l\'accueil', guard(async () => { const n = await addPresets(); toast(n ? 'Modèles ajoutés à l\'accueil.' : 'Ils y sont déjà.'); })))),
     h('section', {}, h('h2', {}, 'App'), h('ul', { class: 'list entries' },
       installEvt && row('Installer l\'app', 'Sur l\'écran d\'accueil', async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); }),
       row('Chercher une mise à jour', `Version ${self.APP_VERSION}`, guard(async () => {

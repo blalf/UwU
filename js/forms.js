@@ -146,10 +146,11 @@ function fieldsEditor(n, exists) {
 }
 
 /* ---------- noter des stats ---------- */
-const toRaw = (v, f) => (v == null ? '' : f.kind === 'duration' ? [Math.floor(v / 3600) || '', Math.floor((v % 3600) / 60) || '', Math.round(v % 60) || ''].map(String) : x.num(v).replace(/[\s\u202f\u00a0]/g, ''));
+const split = (v, f) => { v = Math.round(v); const h = f.short ? 0 : Math.floor(v / 3600); return [h, Math.floor((v - h * 3600) / 60), v % 60]; };
+const toRaw = (v, f) => (v == null ? '' : f.kind === 'duration' ? split(v, f).map((n) => String(n || '')) : x.num(v).replace(/[\s\u202f\u00a0]/g, ''));
 function fromRaw(r, f) { // undefined = vide, null = invalide
   if (f.kind === 'duration') {
-    if (!r || r.every((p) => !p)) return undefined;
+    if (!Array.isArray(r) || r.every((p) => !p)) return undefined;
     const p = r.map((v) => (v ? x.parseNum(v) : 0));
     return p.some((v) => v === null || v < 0) ? null : p[0] * 3600 + p[1] * 60 + p[2];
   }
@@ -159,37 +160,41 @@ const localISO = (t) => { const d = new Date(t); d.setMinutes(d.getMinutes() - d
 
 export function entryForm(exoId, entryId, seanceId) {
   const exo = node(exoId), fields = x.inputs(exo), live = st.openSeance();
-  const key = 'draft:' + exoId, draft = !entryId && st.getMeta(key);
-  // Noter une série de plus complète l'entrée en cours au lieu d'en créer une autre.
-  const old = S.entries.get(entryId || draft?.entry) || (!entryId && !draft && st.current(exoId, seanceId || live?.id)) || null, more = !!old && !entryId;
+  // Avec entryId on rouvre un jour déjà noté, sans on en crée un nouveau.
+  const old = entryId ? S.entries.get(entryId) : null, key = st.draftKey(exoId, entryId), draft = st.draftOf(exoId, entryId);
   const into = old ? old.seance : seanceId || live?.id || null, group = into && S.seances.get(into);
   const startAt = group?.end ? group.at : null; // séance déjà finie : on date les stats de ce jour-là
   const last = st.entriesOf(exoId).find((e) => e.id !== entryId && (!old || e.at < old.at));
   const rawSet = (s) => Object.fromEntries(fields.map((f) => [f.id, toRaw(s[f.id], f)]));
-  const blanks = more ? Math.max(1, (last?.sets.length || 0) - old.sets.length) : old?.sets.length ? 0 : 1;
   const f0 = old && !draft
-    ? { ...(more ? { entry: old.id } : {}), at: old.at, note: old.note, seance: into, rows: [...old.sets.map(rawSet), ...Array.from({ length: blanks }, () => ({}))] }
+    ? { at: old.at, note: old.note, seance: into, rows: old.sets.length ? old.sets.map(rawSet) : [{}] }
     : draft ? { ...structuredClone(draft), ...(into ? { seance: into } : {}) } : { at: startAt, seance: into, note: '', rows: exo.multi && last?.sets.length ? last.sets.map(() => ({})) : [{}] };
-  const ghost = (i) => last?.sets[i] || (more && old.sets.at(-1)) || last?.sets.at(-1) || {};
+  const ghost = (i) => last?.sets[i] || last?.sets.at(-1) || {};
   let saved = false, timer;
-  const touch = () => { if (entryId) return; clearTimeout(timer); timer = setTimeout(() => !saved && st.setMeta(key, structuredClone(f0)).catch(() => {}), 250); };
+  const touch = () => { clearTimeout(timer); timer = setTimeout(() => !saved && st.setMeta(key, structuredClone(f0)).catch(() => {}), 250); };
 
   const form = sheet(exo.name, (api) => {
     api.el.dataset.c = colorOf(exo);
     const rows = h('div', { class: 'sets', oninput: () => autos.forEach((a) => a()) });
     let autos = [];
+    const computed = (f, r) => x.setValue(Object.fromEntries(fields.filter((o) => o !== f).map((o) => [o.id, fromRaw(r[o.id], o) ?? undefined])), f, exo.fields);
     const input = (f, r, i) => {
       const g = ghost(i)[f.id];
       if (f.kind === 'duration') {
-        const gr = g == null ? null : [Math.floor(g / 3600), Math.floor((g % 3600) / 60), Math.round(g % 60)];
-        r[f.id] = r[f.id] || ['', '', ''];
-        return h('div', { class: 'num', role: 'group', 'aria-label': f.name }, h('span', {}, f.name + (f.unit ? ` (${f.unit})` : '')),
-          h('div', { class: 'time' }, ['h', 'min', 's'].map((u, k) => h('label', {},
+        const gr = g == null ? null : split(g, f);
+        if (!Array.isArray(r[f.id])) r[f.id] = ['', '', ''];
+        const box = h('div', { class: 'num', role: 'group', 'aria-label': f.name }, h('span', {}, f.name + (f.unit ? ` (${f.unit})` : '')),
+          h('div', { class: 'time' }, ['h', 'min', 's'].map((u, k) => !(f.short && !k) && h('label', {},
             h('input', { inputmode: 'numeric', value: r[f.id][k], placeholder: gr ? String(gr[k]) : '0', 'aria-label': `${f.name}, ${u}`, 'data-f': f.id, maxlength: 4, onfocus: (e) => e.target.select(), oninput: (e) => { r[f.id][k] = e.target.value.trim(); e.target.removeAttribute('aria-invalid'); touch(); } }), u))));
+        if (f.auto) autos.push(() => {
+          const v = computed(f, r), p = v == null ? gr : split(v, f);
+          box.querySelectorAll('input').forEach((el, k) => (el.placeholder = p ? p[f.short ? k + 1 : k] : 0));
+        });
+        return box;
       }
       const inp = h('input', { inputmode: 'decimal', value: r[f.id] || '', placeholder: g == null ? '' : toRaw(g, f), 'aria-label': f.name, 'data-f': f.id, autocomplete: 'off', onfocus: (e) => e.target.select(), oninput: (e) => { r[f.id] = e.target.value.trim(); inp.removeAttribute('aria-invalid'); touch(); } });
       if (f.auto) autos.push(() => { // affiche en gris la valeur calculée
-        const v = x.setValue(Object.fromEntries(fields.filter((o) => o !== f).map((o) => [o.id, fromRaw(r[o.id], o) ?? undefined])), f, exo.fields);
+        const v = computed(f, r);
         inp.placeholder = v == null ? 'auto' : toRaw(v, f);
       });
       const bump = (d) => () => { const v = x.parseNum(inp.value) ?? g ?? 0; inp.value = r[f.id] = toRaw(Math.max(0, +(v + d * (f.step || 1)).toFixed(4)), f); inp.removeAttribute('aria-invalid'); autos.forEach((a) => a()); touch(); };
@@ -222,7 +227,7 @@ export function entryForm(exoId, entryId, seanceId) {
       const e = { id: old?.id || uid(), exo: exoId, at: f0.at || Date.now(), sets, note: f0.note.trim(), seance: S.seances.has(f0.seance) ? f0.seance : null };
       saved = true; clearTimeout(timer);
       try { await st.saveEntry(e); } catch (err) { saved = false; throw err; }
-      if (!entryId) await st.setMeta(key, undefined);
+      await st.setMeta(key, undefined);
       navigator.vibrate?.(25);
       await api.close();
       self.dispatchEvent(new Event('uwu:render'));
@@ -232,7 +237,7 @@ export function entryForm(exoId, entryId, seanceId) {
       !old && last && fields.length > 0 && h('div', { class: 'last' },
         h('span', {}, `${x.ago(last.at)[0].toUpperCase() + x.ago(last.at).slice(1)} : ${x.summary(last, exo)}`),
         btn('Reprendre', () => { f0.rows = (last.sets.length ? last.sets : [{}]).map(rawSet); draw(); touch(); }, 'plain small')),
-      draft && h('p', { class: 'muted' }, 'Saisie commencée, reprise là où tu en étais. ', h('button', { type: 'button', class: 'link', onclick: guard(async () => { clearTimeout(timer); await st.setMeta(key, undefined); await api.close(); entryForm(exoId, null, seanceId); }) }, 'Repartir de zéro')),
+      draft && h('p', { class: 'muted' }, 'Saisie commencée, reprise là où tu en étais. ', h('button', { type: 'button', class: 'link', onclick: guard(async () => { clearTimeout(timer); await st.setMeta(key, undefined); await api.close(); entryForm(exoId, entryId, seanceId); }) }, entryId ? 'Annuler ces changements' : 'Repartir de zéro')),
       fields.length ? rows : h('p', { class: 'muted' }, 'Cet exo n\'a pas de mesure, tu enregistres juste que tu l\'as fait.'),
       exo.multi && fields.length > 0 && btn('+ Série', () => { f0.rows.push(structuredClone(f0.rows.at(-1) || {})); draw(); touch(); rows.lastChild.scrollIntoView({ block: 'nearest' }); }, 'plain wide'),
       label('Note', h('textarea', { rows: 2, value: f0.note, maxlength: 2000, oninput: (e) => { f0.note = e.target.value; touch(); } })),
@@ -240,12 +245,12 @@ export function entryForm(exoId, entryId, seanceId) {
       S.seances.size > 0 && label('Séance', h('select', { onchange: (e) => { f0.seance = e.target.value || null; touch(); } }, h('option', { value: '' }, 'Aucune'),
         [...new Set([group, ...st.seances().slice(0, 30)].filter(Boolean))].map((s) => h('option', { value: s.id, selected: s.id === f0.seance }, `${s.name}, ${x.ago(s.at)}`)))),
       h('div', { class: 'actions sticky' }, entryId && btn('Supprimer', guard(async () => {
+        saved = true; clearTimeout(timer); await st.setMeta(key, undefined);
         const undo = await st.removeEntry(old.id); await api.close(); self.dispatchEvent(new Event('uwu:render'));
         toast('Supprimé.', { label: 'Annuler', run: guard(async () => { await undo(); self.dispatchEvent(new Event('uwu:render')); }) });
       }), 'plain danger-t'), btn('Enregistrer', save, 'main')),
     ];
   }, { cls: 'tall' });
-  if (more) form.el.querySelectorAll('.set')[old.sets.length]?.scrollIntoView({ block: 'center' });
   return form.done.then(() => self.dispatchEvent(new Event('uwu:render')));
 }
 

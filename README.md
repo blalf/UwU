@@ -1,6 +1,6 @@
 # UwU Sport
 
-App mobile pour suivre ses stats de sport. Catégories, sous-catégories, exos et mesures libres, avec deux modèles posés au premier lancement (`js/presets.js`) : Course à pied et Musculation. Les exos peuvent être regroupés en séances. Les données restent sur le téléphone, rien n'est envoyé.
+App mobile pour suivre ses stats de sport. Catégories, sous-catégories, exos et mesures libres, avec trois modèles posés au premier lancement (`js/presets.js`) : Course à pied, Musculation et Calisthénie. Les exos peuvent être regroupés en séances. Les données restent sur le téléphone, rien n'est envoyé.
 
 Adresse une fois GitHub Pages activé : https://blalf.github.io/UwU/
 

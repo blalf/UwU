@@ -2,9 +2,20 @@
 import * as db from './db.js';
 import { log } from './log.js';
 
-export const SCHEMA = 3; // 2 : séances ; 3 : un exo fait une fois = une seule entrée avec toutes ses séries
-// Pour faire évoluer les données : SCHEMA = 4 et MIGRATIONS[4] = (data) => dataModifiée. Une copie est gardée avant.
-const MIGRATIONS = { 3: (d) => ({ ...d, entries: groupSets(d.nodes, d.entries) }) };
+export const SCHEMA = 4; // 4 : vitesse de course en min/km ; 2 : séances ; 3 : un exo fait une fois = une seule entrée avec toutes ses séries
+// Pour faire évoluer les données : SCHEMA = 5 et MIGRATIONS[5] = (data) => dataModifiée. Une copie est gardée avant.
+const MIGRATIONS = { 3: (d) => ({ ...d, entries: groupSets(d.nodes, d.entries) }), 4: speedToPace };
+export function speedToPace(d) { // la vitesse automatique passe de km/h à min/km, valeurs tapées à la main comprises
+  const ids = new Set(), isSpeed = (f) => f?.kind === 'number' && f.auto?.op === 'div' && f.unit === 'km/h';
+  const nodes = d.nodes.map((n) => (!n?.fields?.some(isSpeed) ? n : { ...n, fields: n.fields.map((f) => {
+    if (!isSpeed(f)) return f;
+    ids.add(f.id);
+    const { step, ...rest } = f;
+    return { ...rest, kind: 'duration', short: true, unit: 'min/km', better: 'down', auto: { op: 'div', a: f.auto.b, b: f.auto.a } };
+  }) }));
+  const conv = ([k, v]) => (ids.has(k) ? (v > 0 ? [[k, Math.round(3600 / v)]] : []) : [[k, v]]);
+  return { ...d, nodes, entries: d.entries.map((e) => (e?.sets ? { ...e, sets: e.sets.map((s) => Object.fromEntries(Object.entries(s || {}).flatMap(conv))) } : e)) };
+}
 // Deux enregistrements d'un exo à séries vont ensemble : même séance, ou hors séance à moins de 3 h d'écart.
 const GAP = 3 * 36e5;
 export const sameGo = (a, b) => (a.seance || null) === (b.seance || null) && (!!a.seance || Math.abs(a.at - b.at) < GAP);
@@ -31,7 +42,8 @@ function cleanField(f) {
   const o = { id: str(String(f.id)), name: str(f.name, 60) || 'Mesure', unit: str(f.unit, 20), kind: pick(f.kind, ['number', 'duration', 'calc'], 'number'), better: pick(f.better, ['up', 'down', 'none'], 'none') };
   if (o.kind === 'number') o.step = Number.isFinite(f.step) && f.step > 0 ? f.step : 1;
   if (f.main) o.main = true;
-  if (o.kind === 'number' && f.auto) o.auto = { a: str(f.auto.a), b: str(f.auto.b), op: pick(f.auto.op, ['mul', 'div'], 'mul') };
+  if (o.kind === 'duration' && f.short) o.short = true; // minutes et secondes seulement
+  if (o.kind !== 'calc' && f.auto) o.auto = { a: str(f.auto.a), b: str(f.auto.b), op: pick(f.auto.op, ['mul', 'div'], 'mul') };
   if (o.kind === 'calc') { o.a = str(f.a); o.b = str(f.b); o.op = pick(f.op, ['mul', 'div'], 'mul'); }
   return o;
 }
@@ -129,8 +141,9 @@ export function saveEntry(e) { // une stat rangée dans une séance ajoute l'exo
   return commit('entry.save', { putE: [e], putS: s && !s.exos.includes(e.exo) ? [{ ...s, exos: [...s.exos, e.exo] }] : [] });
 }
 export const seances = () => [...S.seances.values()].sort((a, b) => b.at - a.at);
-// L'entrée à compléter quand on note une série de plus, s'il y en a une.
-export const current = (exo, seance = null) => (node(exo)?.multi && entriesOf(exo).find((e) => sameGo(e, { seance, at: Date.now() }))) || null;
+// Saisie pas encore enregistrée : une par exo pour un nouveau jour, une par jour rouvert.
+export const draftKey = (exo, entry) => `draft:${exo}${entry ? ':' + entry : ''}`;
+export const draftOf = (exo, entry) => { const d = getMeta(draftKey(exo, entry)); return d && !d.entry ? d : null; }; // d.entry : ancien format de la v3.0.0
 export const openSeance = () => seances().find((s) => !s.end);
 export const seanceEntries = (id) => [...S.entries.values()].filter((e) => e.seance === id).sort((a, b) => a.at - b.at);
 export function saveSeance(s) { // retirer un exo de la séance garde ses stats, juste plus rangées là

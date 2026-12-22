@@ -15,6 +15,8 @@ with sync_playwright() as p:
     pg.on('pageerror', lambda e: errs.append(str(e)))
     B = lambda n: pg.get_by_role('button', name=n, exact=True)
     pg.goto(f'http://localhost:{srv.server_port}/UwU/')
+    pg.locator('.rack a', has_text='Course').click()
+    B('Noter mes stats').click(); pg.get_by_label('Vitesse', exact=True).fill('10'); B('Enregistrer').click(); expect(pg.locator('dialog')).to_have_count(0); pg.get_by_role('link', name='Exos').click()
     for t in ('Musculation', 'Bras'): pg.locator('.rack a', has_text=t).click(); expect(pg.locator('h1')).to_contain_text(t)
     pg.locator('.exo a').first.click()
     for r in ('10', '8', '6'):
@@ -24,6 +26,10 @@ with sync_playwright() as p:
     pg.reload(); B('Mettre à jour').click()
     expect(pg.locator('.entry')).to_have_count(1); expect(pg.locator('.entry').first.locator('.sets-t .line')).to_have_text(['110 reps', '28 reps', '36 reps'])
     pg.reload(); expect(pg.locator('.entry')).to_have_count(1)
+    pg.get_by_role('link', name='Exos').click(); pg.locator('.rack a', has_text='Course').click(); expect(pg.locator('.entry')).to_contain_text('6:00 min/km')
+    # la calisthénie arrive avec la mise à jour, et ne revient pas si on la supprime
+    pg.get_by_role('link', name='Exos').click(); expect(pg.locator('.rack li')).to_have_count(3); pg.locator('.rack a', has_text='Calisthénie').click(); B('Gérer cette catégorie').click(); pg.locator('.choice', has_text='Supprimer').click(); B('Supprimer').click()
+    expect(pg.locator('.rack li')).to_have_count(2); pg.reload(); expect(pg.locator('.rack li')).to_have_count(2)
     assert not errs, errs
     ctx.close()
 print('migration OK')

@@ -52,11 +52,11 @@ with sync_playwright() as p:
         F('Unité').nth(i).fill(unite)
 
     pg.goto(f'http://localhost:{srv.server_port}/UwU/')
-    expect(pg.locator('.rack li')).to_have_count(2); shot('00-modeles')
+    expect(pg.locator('.rack li')).to_have_count(3); shot('00-modeles')
     # les modèles supprimés ne reviennent pas tout seuls
-    for n in ('Course à pied', 'Musculation'):
+    for n in ('Course à pied', 'Musculation', 'Calisthénie'):
         pg.locator('.rack a', has_text=n).click(); title(n); pg.get_by_role('button', name='Gérer cet').click(); choice('Supprimer')
-        if n == 'Musculation': B('Supprimer').click()
+        if n != 'Course à pied': B('Supprimer').click()
         expect(pg.locator('.toast')).to_contain_text(n)
     pg.reload(); expect(pg.get_by_text("C'est vide")).to_be_visible(); shot('01-vide')
     pg.evaluate("caches.open('ivoire-v1')")  # une autre app du même domaine ne doit rien perdre
@@ -73,7 +73,7 @@ with sync_playwright() as p:
 
     S = lambda i: pg.locator('.set').nth(i)
     def seance(sets, date):
-        B('Noter').click()
+        B('Nouveau jour').click()
         while pg.locator('.set').count() < len(sets): B('+ Série').click()
         for i, (k, r) in enumerate(sets):
             S(i).get_by_label('Poids', exact=True).fill(k); S(i).get_by_label('Répétitions', exact=True).fill(r)
@@ -83,7 +83,7 @@ with sync_playwright() as p:
     seance([('12', '12'), ('14', '8'), ('14', '7')], '2026-12-14T18:00')
 
     # brouillon gardé si l'app est tuée en pleine séance, bouton retour, saisie invalide
-    B('Noter').click(); expect(pg.locator('.set')).to_have_count(3)
+    B('Nouveau jour').click(); expect(pg.locator('.set')).to_have_count(3)
     S(0).get_by_role('button', name='Plus, Poids').click(); expect(S(0).get_by_label('Poids', exact=True)).to_have_value('13')
     S(0).get_by_label('Répétitions', exact=True).fill('10'); shot('05-seance'); pg.wait_for_timeout(400); pg.reload()
     B('Reprendre la saisie en cours').click(); expect(S(0).get_by_label('Répétitions', exact=True)).to_have_value('10')
@@ -103,10 +103,10 @@ with sync_playwright() as p:
     B('Créer un exo').click(); F('Nom').fill('Sortie longue'); mesure(0, 'Distance', 'km'); mesure(1, 'Temps')
     pg.locator('.measure').nth(1).get_by_role('button', name='Durée').click()
     B('Créer').click()
-    B('Noter').click(); F('Distance').fill('10'); F('Temps, min').fill('52'); F('Temps, s').fill('30'); shot('09-course'); B('Enregistrer').click()
+    B('Nouveau jour').click(); F('Distance').fill('10'); F('Temps, min').fill('52'); F('Temps, s').fill('30'); shot('09-course'); B('Enregistrer').click()
     expect(pg.locator('.entry')).to_contain_text('52:30')
     tab('Exos'); B('Ajouter un exo ou une catégorie').click(); choice('Exo'); F('Nom').fill('Étirements'); B('Créer').click()
-    B('Noter').click(); B('Enregistrer').click(); expect(pg.locator('.entry').first).to_contain_text('Fait')
+    B('Nouveau jour').click(); B('Enregistrer').click(); expect(pg.locator('.entry').first).to_contain_text('Fait')
     tab('Exos'); expect(pg.locator('.rack li')).to_have_count(3); pg.wait_for_timeout(3600); shot('10-accueil')
 
     # ordre par glisser
@@ -142,7 +142,7 @@ with sync_playwright() as p:
     for w in (320, 360):
         pg.set_viewport_size({'width': w, 'height': 640})
         assert pg.evaluate('document.documentElement.scrollWidth') <= w, w
-    pg.set_viewport_size({'width': 320, 'height': 640}); B('Ajouter une série').click(); shot('15-petit')
+    pg.set_viewport_size({'width': 320, 'height': 640}); B('Nouveau jour').click(); shot('15-petit')
     assert not errs, errs
     ctx.close()
 print('e2e OK', shots)
