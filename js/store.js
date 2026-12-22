@@ -2,9 +2,21 @@
 import * as db from './db.js';
 import { log } from './log.js';
 
-export const SCHEMA = 2; // 2 : séances (rien à convertir, la liste part vide)
-// Pour faire évoluer les données : SCHEMA = 3 et MIGRATIONS[3] = (data) => dataModifiée. Une copie est gardée avant.
-const MIGRATIONS = {};
+export const SCHEMA = 3; // 2 : séances ; 3 : un exo fait une fois = une seule entrée avec toutes ses séries
+// Pour faire évoluer les données : SCHEMA = 4 et MIGRATIONS[4] = (data) => dataModifiée. Une copie est gardée avant.
+const MIGRATIONS = { 3: (d) => ({ ...d, entries: groupSets(d.nodes, d.entries) }) };
+// Deux enregistrements d'un exo à séries vont ensemble : même séance, ou hors séance à moins de 3 h d'écart.
+const GAP = 3 * 36e5;
+export const sameGo = (a, b) => (a.seance || null) === (b.seance || null) && (!!a.seance || Math.abs(a.at - b.at) < GAP);
+export function groupSets(nodes, entries) {
+  const multi = new Set(nodes.filter((n) => n?.type === 'exo' && n.multi).map((n) => n.id)), out = [];
+  for (const e of [...entries].sort((a, b) => a.at - b.at)) {
+    const into = multi.has(e.exo) && out.findLast((o) => o.exo === e.exo && sameGo(o, e));
+    if (!into) out.push({ ...e });
+    else { into.sets = [...(into.sets || []), ...(e.sets || [])]; into.note = [into.note, e.note].filter(Boolean).join('\n'); }
+  }
+  return out;
+}
 export const COLORS = ['rouge', 'bleu', 'vert', 'jaune', 'orange', 'rose', 'violet', 'turquoise', 'gris'];
 export const S = { nodes: new Map(), entries: new Map(), seances: new Map(), meta: new Map() };
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -117,6 +129,8 @@ export function saveEntry(e) { // une stat rangée dans une séance ajoute l'exo
   return commit('entry.save', { putE: [e], putS: s && !s.exos.includes(e.exo) ? [{ ...s, exos: [...s.exos, e.exo] }] : [] });
 }
 export const seances = () => [...S.seances.values()].sort((a, b) => b.at - a.at);
+// L'entrée à compléter quand on note une série de plus, s'il y en a une.
+export const current = (exo, seance = null) => (node(exo)?.multi && entriesOf(exo).find((e) => sameGo(e, { seance, at: Date.now() }))) || null;
 export const openSeance = () => seances().find((s) => !s.end);
 export const seanceEntries = (id) => [...S.entries.values()].filter((e) => e.seance === id).sort((a, b) => a.at - b.at);
 export function saveSeance(s) { // retirer un exo de la séance garde ses stats, juste plus rangées là

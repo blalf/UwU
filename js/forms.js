@@ -122,14 +122,13 @@ function fieldsEditor(n, exists) {
           })),
         f.kind === 'calc' && h('div', { class: 'row calc' }, sel(f, 'a'), seg([['mul', '×'], ['div', '÷']], f.op, (v) => (f.op = v), 'Opération'), sel(f, 'b')),
         f.kind !== 'calc' && !used.has(f.id) && seg([['number', 'Nombre'], ['duration', 'Durée']], f.kind, (v) => { f.kind = v; delete f.auto; draw(); }, 'Type'),
-        h('div', { class: 'row opt' }, h('span', {}, 'Record'), seg([['up', 'le plus haut'], ['down', 'le plus bas'], ['none', 'aucun']], f.better, (v) => (f.better = v), 'Record')),
         f.kind === 'number' && h('label', { class: 'row opt' }, h('span', {}, 'Pas des boutons + et −'),
           h('input', { class: 'unit', inputmode: 'decimal', value: x.num(f.step), onchange: (e) => { const v = x.parseNum(e.target.value); if (v > 0) f.step = v; e.target.value = x.num(f.step); } })))),
       known.size > 0 && h('div', { class: 'chips' }, h('span', { class: 'muted' }, 'Déjà utilisées :'), [...known.values()].slice(0, 10).map((f) =>
         h('button', { type: 'button', class: 'chip', onclick: () => { n.fields = n.fields.filter((o) => o.kind === 'calc' || o.name.trim() || o.unit.trim()); n.fields.push({ ...f, id: uid(), auto: undefined, main: undefined }); draw(); } }, f.name + (f.unit && f.unit !== f.name ? ` (${f.unit})` : '')))) || '',
       h('div', { class: 'row' },
         btn('+ Mesure', () => { n.fields.push(newField()); draw(); list.querySelectorAll('.measure')[n.fields.length - 1].querySelector('input').focus(); }, 'plain'),
-        raw.length >= 1 ? btn('+ Calcul', () => { n.fields.push({ ...newField(), kind: 'calc', op: 'mul', a: '', b: '' }); draw(); }, 'plain') : ''),
+      ),
     );
   };
   draw();
@@ -159,20 +158,23 @@ function fromRaw(r, f) { // undefined = vide, null = invalide
 const localISO = (t) => { const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 
 export function entryForm(exoId, entryId, seanceId) {
-  const exo = node(exoId), fields = x.inputs(exo), old = entryId && S.entries.get(entryId);
-  const key = 'draft:' + exoId, draft = !old && st.getMeta(key);
-  const live = st.openSeance(), into = old ? old.seance : seanceId || live?.id || null, group = into && S.seances.get(into);
+  const exo = node(exoId), fields = x.inputs(exo), live = st.openSeance();
+  const key = 'draft:' + exoId, draft = !entryId && st.getMeta(key);
+  // Noter une série de plus complète l'entrée en cours au lieu d'en créer une autre.
+  const old = S.entries.get(entryId || draft?.entry) || (!entryId && !draft && st.current(exoId, seanceId || live?.id)) || null, more = !!old && !entryId;
+  const into = old ? old.seance : seanceId || live?.id || null, group = into && S.seances.get(into);
   const startAt = group?.end ? group.at : null; // séance déjà finie : on date les stats de ce jour-là
   const last = st.entriesOf(exoId).find((e) => e.id !== entryId && (!old || e.at < old.at));
   const rawSet = (s) => Object.fromEntries(fields.map((f) => [f.id, toRaw(s[f.id], f)]));
-  const f0 = old
-    ? { at: old.at, note: old.note, seance: into, rows: old.sets.length ? old.sets.map(rawSet) : [{}] }
+  const blanks = more ? Math.max(1, (last?.sets.length || 0) - old.sets.length) : old?.sets.length ? 0 : 1;
+  const f0 = old && !draft
+    ? { ...(more ? { entry: old.id } : {}), at: old.at, note: old.note, seance: into, rows: [...old.sets.map(rawSet), ...Array.from({ length: blanks }, () => ({}))] }
     : draft ? { ...structuredClone(draft), ...(into ? { seance: into } : {}) } : { at: startAt, seance: into, note: '', rows: exo.multi && last?.sets.length ? last.sets.map(() => ({})) : [{}] };
-  const ghost = (i) => (!last ? {} : last.sets[i] || last.sets.at(-1) || {});
+  const ghost = (i) => last?.sets[i] || (more && old.sets.at(-1)) || last?.sets.at(-1) || {};
   let saved = false, timer;
-  const touch = () => { if (old) return; clearTimeout(timer); timer = setTimeout(() => !saved && st.setMeta(key, structuredClone(f0)).catch(() => {}), 250); };
+  const touch = () => { if (entryId) return; clearTimeout(timer); timer = setTimeout(() => !saved && st.setMeta(key, structuredClone(f0)).catch(() => {}), 250); };
 
-  return sheet(exo.name, (api) => {
+  const form = sheet(exo.name, (api) => {
     api.el.dataset.c = colorOf(exo);
     const rows = h('div', { class: 'sets', oninput: () => autos.forEach((a) => a()) });
     let autos = [];
@@ -218,14 +220,13 @@ export function entryForm(exoId, entryId, seanceId) {
       if (bad) { bad.focus(); return toast('Ce champ attend un nombre.'); }
       if (fields.length && !sets.length && !f0.note.trim()) return toast('Remplis au moins une mesure.');
       const e = { id: old?.id || uid(), exo: exoId, at: f0.at || Date.now(), sets, note: f0.note.trim(), seance: S.seances.has(f0.seance) ? f0.seance : null };
-      const recs = x.newRecords(e, st.entriesOf(exoId).filter((o) => o.id !== e.id && o.at <= e.at), exo.fields);
       saved = true; clearTimeout(timer);
       try { await st.saveEntry(e); } catch (err) { saved = false; throw err; }
-      if (!old) await st.setMeta(key, undefined);
-      navigator.vibrate?.(recs.length ? [40, 60, 40] : 25);
+      if (!entryId) await st.setMeta(key, undefined);
+      navigator.vibrate?.(25);
       await api.close();
       self.dispatchEvent(new Event('uwu:render'));
-      toast(recs.length ? `Nouveau record : ${recs.map((f) => `${f.name} ${x.fmt(x.entryValue(e, f, exo.fields), f, exo.fields)}`).join(', ')}` : 'Enregistré.');
+      toast('Enregistré.');
     });
     return [
       !old && last && fields.length > 0 && h('div', { class: 'last' },
@@ -238,12 +239,14 @@ export function entryForm(exoId, entryId, seanceId) {
       label('Quand', when),
       S.seances.size > 0 && label('Séance', h('select', { onchange: (e) => { f0.seance = e.target.value || null; touch(); } }, h('option', { value: '' }, 'Aucune'),
         [...new Set([group, ...st.seances().slice(0, 30)].filter(Boolean))].map((s) => h('option', { value: s.id, selected: s.id === f0.seance }, `${s.name}, ${x.ago(s.at)}`)))),
-      h('div', { class: 'actions sticky' }, old && btn('Supprimer', guard(async () => {
+      h('div', { class: 'actions sticky' }, entryId && btn('Supprimer', guard(async () => {
         const undo = await st.removeEntry(old.id); await api.close(); self.dispatchEvent(new Event('uwu:render'));
         toast('Supprimé.', { label: 'Annuler', run: guard(async () => { await undo(); self.dispatchEvent(new Event('uwu:render')); }) });
       }), 'plain danger-t'), btn('Enregistrer', save, 'main')),
     ];
-  }, { cls: 'tall' }).done.then(() => self.dispatchEvent(new Event('uwu:render')));
+  }, { cls: 'tall' });
+  if (more) form.el.querySelectorAll('.set')[old.sets.length]?.scrollIntoView({ block: 'center' });
+  return form.done.then(() => self.dispatchEvent(new Event('uwu:render')));
 }
 
 /* ---------- menu d'une catégorie ou d'un exo ---------- */

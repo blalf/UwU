@@ -4,7 +4,6 @@ import { h, icon, iconBtn, btn, disc, sheet, seg, toast, guard, confirmSheet, sh
 import { chooseNew, nodeForm, entryForm, nodeMenu, reorderSheet } from './forms.js';
 import { seancesPage, seancePage, seanceForm } from './seances.js';
 import { addPresets, seedOnce } from './presets.js';
-import { lineChart, weekBars } from './chart.js';
 import * as x from './stats.js';
 import * as logs from './log.js';
 const { log } = logs;
@@ -21,16 +20,22 @@ function exoRow(n) {
 }
 const exoList = (ns) => h('ul', { class: 'list' }, ns.map(exoRow));
 const rack = (ns) => h('ul', { class: 'rack' }, ns.map((n) => h('li', {}, h('a', { href: `#/${n.type === 'exo' ? 'e' : 'c'}/${n.id}` }, disc(n, colorOf(n), 'big'), h('strong', {}, n.name)))));
+// Une ligne par série, une colonne par mesure.
+function setsTable(e, exo) {
+  const cols = x.inputs(exo).filter((f) => e.sets.some((s) => x.setValue(s, f, exo.fields) != null));
+  if (!cols.length) return h('span', {}, 'Fait');
+  return h('span', { class: 'sets-t', style: `--n:${cols.length}` }, e.sets.map((s, i) => {
+    const ps = x.parts(s, exo);
+    return h('span', { class: 'line' }, exo.multi && h('small', {}, i + 1), cols.map((f) => { const p = ps.find((o) => o.id === f.id); return h('span', {}, p ? [h('b', {}, p.v), p.u && ` ${p.u}`] : ''); }));
+  }));
+}
 function entryRow(e, withName) {
-  const exo = node(e.exo), sets = e.sets.map((s) => x.setText(s, exo)).filter(Boolean);
-  const calc = exo.fields.filter((f) => f.kind === 'calc').map((f) => [f, x.entryValue(e, f, exo.fields, f.op === 'mul' ? 'total' : 'mean')]).filter(([, v]) => v != null);
+  const exo = node(e.exo), ago = x.ago(e.at), day = new Date(e.at).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', ...(new Date(e.at).getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
   return h('li', {}, h('button', { type: 'button', class: 'entry', onclick: () => entryForm(e.exo, e.id) },
     withName && disc(exo, colorOf(exo), 'small'),
     h('span', { class: 'txt' },
-      h('strong', {}, withName ? exo.name : cap(new Date(e.at).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))),
-      sets.length ? h('span', { class: 'sets-t' }, sets.map((t) => h('span', {}, t))) : h('span', {}, 'Fait'),
-      calc.length > 0 && h('small', {}, calc.map(([f, v]) => `${f.name} ${x.fmt(v, f, exo.fields)}`).join(', ')),
-      e.note && h('small', { class: 'note' }, e.note))));
+      withName ? h('strong', {}, exo.name) : h('span', { class: 'when' }, h('strong', {}, cap(day)), h('small', {}, ago)),
+      setsTable(e, exo), e.note && h('small', { class: 'note' }, e.note))));
 }
 function header(title, { up, actions = [], crumbs } = {}) {
   return h('header', { class: 'top' }, up && iconBtn('back', 'Retour', () => goUp(up)),
@@ -46,13 +51,9 @@ function home() {
     btn('Créer une catégorie', () => nodeForm({ type: 'cat' }), 'main'), btn('Créer un exo', () => nodeForm({ type: 'exo' }), 'plain'),
     btn('Remettre Course à pied et Musculation', guard(async () => { await addPresets(); render(); }), 'plain'),
     btn('Récupérer une sauvegarde', importFile, 'plain'))];
-  const w0 = x.weekStart(Date.now()), active = new Set(es.map((e) => x.dayStart(e.at))), today = x.dayStart(Date.now());
-  const days = Array.from({ length: 7 }, (_, i) => x.addDays(w0, i)), n = days.filter((d) => active.has(d)).length;
   const recent = [...new Set([...S.meta.keys()].filter((k) => k.startsWith('draft:')).map((k) => k.slice(6)).concat(es.map((e) => e.exo)))].map(node).filter(Boolean).slice(0, 4);
   return [
     header('UwU Sport', { actions: [roots.length > 1 ? iconBtn('sort', 'Changer l\'ordre', () => reorderSheet(null)) : ''] }),
-    h('section', { class: 'week', 'aria-label': `${n} jour${n > 1 ? 's' : ''} de sport cette semaine` },
-      days.map((d, i) => h('span', { class: `${active.has(d) ? 'on' : ''} ${d === today ? 'today' : ''}`, 'aria-hidden': 'true' }, h('i', {}), 'LMMJVSD'[i]))),
     live && h('a', { class: 'live', href: `#/s/${live.id}` }, h('span', {}, h('strong', {}, live.name), h('small', {}, 'Séance en cours')), icon('next')),
     h('section', {}, rack(roots)),
     !live && children(null).length > 0 && btn('Commencer une séance', () => seanceForm(), 'plain wide gap'),
@@ -61,49 +62,24 @@ function home() {
 }
 function category(id) {
   const n = node(id); if (!n || n.type !== 'cat') return missing();
-  const cats = children(id, 'cat'), exos = children(id, 'exo'), es = st.entriesUnder(id);
+  const cats = children(id, 'cat'), exos = children(id, 'exo');
   return [
     header([n.emoji, n.name].filter(Boolean).join(' '), { up: n.parent ? `#/c/${n.parent}` : '#/', crumbs: st.path(id).slice(0, -1), actions: [iconBtn('edit', 'Gérer cette catégorie', () => nodeMenu(id))] }),
     cats.length > 0 && h('section', {}, rack(cats)),
     exos.length > 0 && h('section', {}, exoList(exos)),
     !cats.length && !exos.length && h('section', { class: 'empty' }, h('p', {}, 'Rien dans cette catégorie. Ajoute un exo, ou une sous-catégorie.'), btn('Créer un exo', () => nodeForm({ type: 'exo', parent: id }), 'main'), btn('Créer une sous-catégorie', () => nodeForm({ type: 'cat', parent: id }), 'plain')),
-    es.length > 0 && h('section', { class: 'panel' }, h('h2', {}, 'Jours actifs par semaine'), weekBars(x.weeks(es, 12))),
   ];
 }
-const view = {}; // réglages d'affichage du graphique, par exo, le temps de la session
 function exercise(id) {
   const n = node(id); if (!n || n.type !== 'exo') return missing();
-  const es = st.entriesOf(id), c = colorOf(n);
-  const recs = n.fields.map((f) => [f, x.record(es, f, n.fields)]).filter(([, r]) => r);
-  const chart = h('section', { class: 'panel' });
-  const v = (view[id] ||= { field: x.mainField(n)?.id, agg: 'best', range: '0' });
-  const draw = () => {
-    const plottable = n.fields.filter((f) => es.some((e) => x.entryValue(e, f, n.fields) != null));
-    if (!plottable.length) return chart.remove();
-    const f = plottable.find((o) => o.id === v.field) || plottable[0];
-    const multi = es.some((e) => e.sets.length > 1), ratio = f.kind === 'calc' && f.op === 'div';
-    const agg = !multi || (ratio && v.agg === 'total') ? 'best' : v.agg;
-    const min = v.range === '0' ? 0 : x.addDays(Date.now(), -Number(v.range));
-    const pts = es.filter((e) => e.at >= min).map((e) => ({ x: e.at, y: x.entryValue(e, f, n.fields, agg), id: e.id })).filter((p) => p.y != null).reverse();
-    const format = (y) => x.fmt(y, f, n.fields), isTime = format(61).startsWith('1:01');
-    const best = f.better === 'down' ? 'Min' : 'Max';
-    chart.replaceChildren(
-      ...[plottable.length > 1 ? h('div', { class: 'chips' }, plottable.map((o) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(o === f), onclick: () => { v.field = o.id; draw(); } }, o.name))) : h('h2', {}, f.name),
-        multi && seg([['best', best], ...(ratio ? [] : [['total', 'Total']]), ['mean', 'Moyenne']], agg, (a) => { v.agg = a; draw(); }, 'Calcul'),
-        pts.length ? lineChart(pts, { format, isTime, label: f.name }) : h('p', { class: 'muted' }, 'Rien sur cette période.'),
-        es.length > 1 && seg([['30', '1 mois'], ['91', '3 mois'], ['365', '1 an'], ['0', 'Tout']], v.range, (r) => { v.range = r; draw(); }, 'Période')].filter(Boolean));
-  };
-  draw();
-  const more = h('ul', { class: 'list entries' }, es.slice(0, 30).map((e) => entryRow(e)));
-  return h('div', { 'data-c': c }, [
+  const es = st.entriesOf(id), more = h('ul', { class: 'list entries' }, es.slice(0, 30).map((e) => entryRow(e)));
+  const label = st.getMeta('draft:' + id) ? 'Reprendre la saisie en cours' : st.current(id, st.openSeance()?.id) ? 'Ajouter une série' : 'Noter';
+  return h('div', { 'data-c': colorOf(n) }, [
     header([n.emoji, n.name].filter(Boolean).join(' '), { up: n.parent ? `#/c/${n.parent}` : '#/', crumbs: st.path(id).slice(0, -1), actions: [iconBtn('edit', 'Gérer cet exo', () => nodeMenu(id))] }),
-    btn(st.getMeta('draft:' + id) ? 'Reprendre la saisie en cours' : 'Noter mes stats', () => entryForm(id), 'main wide'),
-    es.length > 0 && h('section', {}, h('h2', {}, 'La dernière fois'), h('ul', { class: 'list entries' }, entryRow(es[0]))),
-    recs.length > 0 && h('section', { class: 'records' }, h('h2', {}, (recs.length > 1 ? 'Records' : 'Record') + (n.multi ? ' sur une série' : '')), h('dl', {}, recs.map(([f, r]) => h('div', {}, h('dt', {}, f.name), h('dd', {}, x.fmt(r.v, f, n.fields)), h('small', {}, x.ago(r.at)))))),
-    es.length > 0 && chart.childNodes.length > 0 && chart,
-    h('section', {}, h('h2', {}, es.length ? `Historique (${es.length})` : 'Historique'), es.length ? more : h('p', { class: 'muted' }, 'Ce que tu notes s\'affichera ici.'),
+    btn(label, () => entryForm(id), 'main wide'),
+    h('section', {}, es.length ? more : h('p', { class: 'muted' }, 'Ce que tu notes s\'affichera ici.'),
       es.length > 30 && btn('Tout afficher', (e) => { more.replaceChildren(...es.map((o) => entryRow(o))); e.target.remove(); }, 'plain wide')),
-  ].filter(Boolean));
+  ]);
 }
 const missing = () => [header('Introuvable', { up: '#/' }), h('p', { class: 'muted' }, 'Cet élément n\'existe plus.')];
 
@@ -116,15 +92,13 @@ function journal() {
   const go = (d) => { month = new Date(m.getFullYear(), m.getMonth() + d, 1).getTime(); day = null; render(); };
   const n = Math.round((x.dayStart(next) - x.dayStart(month)) / 864e5), today = x.dayStart(Date.now());
   const shown = [...by].filter(([d]) => !day || d === day);
-  const all = st.entriesUnder(null);
   return [header('Journal'),
     h('section', { class: 'panel' },
       h('div', { class: 'cal-h' }, iconBtn('back', 'Mois précédent', () => go(-1)), h('h2', {}, cap(m.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))), iconBtn('next', 'Mois suivant', () => go(1))),
       h('div', { class: 'cal' }, [...'LMMJVSD'].map((d) => h('small', { 'aria-hidden': 'true' }, d)), Array.from({ length: (m.getDay() + 6) % 7 }, () => h('i')),
         Array.from({ length: n }, (_, i) => { const d = x.addDays(month, i), c = by.get(d)?.length; return h('button', { type: 'button', class: `${c ? 'on' : ''} ${d === today ? 'today' : ''}`, disabled: !c, 'aria-pressed': String(d === day), 'aria-label': `${i + 1}${c ? `, ${c} exo${c > 1 ? 's' : ''}` : ''}`, onclick: () => { day = day === d ? null : d; render(); } }, i + 1); }))),
     shown.length ? shown.map(([d, l]) => h('section', {}, h('h2', {}, cap(new Date(d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))), h('ul', { class: 'list entries' }, l.map((e) => entryRow(e, true)))))
-      : h('p', { class: 'muted' }, 'Rien ce mois-ci.'),
-    all.length > 0 && !day && h('section', { class: 'panel' }, h('h2', {}, 'Jours actifs par semaine'), weekBars(x.weeks(all, 12)))];
+      : h('p', { class: 'muted' }, 'Rien ce mois-ci.')];
 }
 
 let installEvt = null;

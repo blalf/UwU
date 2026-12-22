@@ -44,7 +44,7 @@ export function seanceForm({ id, from } = {}) {
   }, { cls: 'tall' });
 }
 
-const cells = (sets, exo, cls = '') => (sets.length ? sets.map((s) => h('td', { class: cls }, x.setValues(s, exo).map((t) => h('span', {}, t)))) : [h('td', { class: cls }, h('span', {}, 'Fait'))]);
+const cells = (sets, exo, cls = '') => (sets.length ? sets.map((s) => h('td', { class: cls }, x.parts(s, exo).sort((a, b) => b.main - a.main).map((p) => h('span', { class: p.main ? 'main-v' : '' }, h('b', {}, p.v), p.u && ` ${p.u}`)))) : [h('td', { class: cls }, h('span', {}, 'Fait'))]);
 export function seancePage(id, header) {
   const s = S.seances.get(id);
   if (!s) return [header('Introuvable', { up: '#/seances' }), h('p', { class: 'muted' }, 'Cette séance n\'existe plus.')];
@@ -56,7 +56,7 @@ export function seancePage(id, header) {
       const last = !e && st.entriesOf(n.id).find((o) => o.seance !== id && o.at < (s.end || Infinity));
       if (last) ghosts = true;
       return h('tr', { 'data-c': colorOf(n), class: e ? 'done' : '' },
-        h('th', { scope: 'row' }, h('button', { type: 'button', 'aria-label': `${n.name}, ${e ? 'modifier' : 'noter'}`, onclick: () => entryForm(n.id, e?.id, id) }, h('i', {}, icon(e ? 'check' : 'plus')), h('span', {}, n.name))),
+        h('th', { scope: 'row' }, h('button', { type: 'button', 'aria-label': `${n.name}, ${e ? 'modifier' : 'noter'}`, onclick: () => entryForm(n.id, n.multi && !s.end ? null : e?.id, id) }, h('i', {}, icon(e ? 'check' : 'plus')), h('span', {}, n.name))),
         ...(e ? cells(e.sets, n) : last ? cells(last.sets, n, 'ghost') : [h('td', { class: 'ghost never' }, h('span', {}, 'Jamais fait'))]));
     };
     return done.length ? done.map(row) : [row()];

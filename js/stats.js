@@ -43,24 +43,12 @@ export function entryValue(entry, f, fields, agg = 'best') {
   if (agg === 'mean') return vs.reduce((a, b) => a + b, 0) / vs.length;
   return f.better === 'down' ? Math.min(...vs) : Math.max(...vs);
 }
-export function record(entries, f, fields) {
-  if (f.better === 'none') return null;
-  let best = null;
-  for (const e of entries) {
-    const v = entryValue(e, f, fields);
-    if (v == null) continue;
-    if (!best || (f.better === 'down' ? v < best.v : v > best.v) || (v === best.v && e.at < best.at)) best = { v, at: e.at, id: e.id };
-  }
-  return best;
-}
-// Mesures dont `entry` bat le record parmi `others`. Une première séance n'est pas un record.
-export function newRecords(entry, others, fields) {
-  return fields.filter((f) => {
-    const old = record(others, f, fields), v = entryValue(entry, f, fields);
-    return f.better !== 'none' && old && v != null && (f.better === 'down' ? v < old.v - 1e-9 : v > old.v + 1e-9);
-  });
-}
 export const setValues = (set, exo) => inputs(exo).map((f) => fmt(setValue(set, f, exo.fields), f, exo.fields)).filter(Boolean);
+// [{ v: '40', u: 'kg', main }] : la valeur et son unité à part, pour les afficher différemment
+export const parts = (set, exo) => inputs(exo).map((f) => {
+  const v = setValue(set, f, exo.fields);
+  return v == null ? null : { v: fmt(v, { ...f, unit: '' }, exo.fields), u: f.unit || (f.kind === 'duration' ? '' : f.name), main: f === mainField(exo), id: f.id };
+}).filter(Boolean);
 export const mainField = (exo) => exo.fields.find((f) => f.main) || exo.fields[0];
 export const setText = (set, exo) => setValues(set, exo).join(', ');
 export function summary(entry, exo) {
@@ -76,7 +64,7 @@ export function summary(entry, exo) {
 /* ---------- dates (toujours en heure locale) ---------- */
 export const dayStart = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 export const addDays = (t, n) => { const d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); };
-export const weekStart = (t) => { const d = new Date(dayStart(t)); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
+
 export function ago(t, now = Date.now()) {
   const n = Math.round((dayStart(now) - dayStart(t)) / 864e5);
   if (n < 0) return new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
@@ -85,10 +73,4 @@ export function ago(t, now = Date.now()) {
   if (n < 31) return `il y a ${n} j`;
   if (n < 365) return `il y a ${Math.round(n / 30.4)} mois`;
   const y = Math.round(n / 365); return `il y a ${y} an${y > 1 ? 's' : ''}`;
-}
-export function weeks(entries, n, now = Date.now()) { // jours actifs par semaine
-  const out = [];
-  for (let i = n - 1; i >= 0; i--) out.push({ start: addDays(weekStart(now), -7 * i), days: new Set() });
-  for (const e of entries) { const w = out.find((x) => x.start === weekStart(e.at)); w?.days.add(dayStart(e.at)); }
-  return out.map((w) => ({ start: w.start, n: w.days.size }));
 }

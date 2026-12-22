@@ -38,6 +38,8 @@ with sync_playwright() as p:
     no_sheet = lambda: expect(pg.locator('dialog')).to_have_count(0)
     choice = lambda t: pg.locator('.choice', has=pg.get_by_text(t, exact=True)).click()
 
+    HIST = lambda n: expect(pg.locator('.entry')).to_have_count(n)
+
     def emoji(q):
         B('Choisir un emoji').click()
         pg.get_by_label('Chercher un emoji').fill(q)
@@ -67,13 +69,11 @@ with sync_playwright() as p:
     B('Créer une sous-catégorie').click(); F('Nom').fill('Bras'); B('Créer').click(); title('Bras')
     B('Créer un exo').click(); F('Nom').fill('Curl haltères')
     mesure(0, 'Poids', 'kg'); mesure(1, 'Répétitions', 'reps')
-    B('+ Calcul').click(); F('Nom de la mesure').nth(2).fill('Volume'); F('Unité').nth(2).fill('kg')
-    F('Première mesure').select_option(label='Poids'); F('Deuxième mesure').select_option(label='Répétitions')
     pg.get_by_label('Plusieurs séries').check(); shot('04-exo'); B('Créer').click(); title('Curl haltères')
 
     S = lambda i: pg.locator('.set').nth(i)
     def seance(sets, date):
-        B('Noter mes stats').click()
+        B('Noter').click()
         while pg.locator('.set').count() < len(sets): B('+ Série').click()
         for i, (k, r) in enumerate(sets):
             S(i).get_by_label('Poids', exact=True).fill(k); S(i).get_by_label('Répétitions', exact=True).fill(r)
@@ -81,10 +81,9 @@ with sync_playwright() as p:
     seance([('10', '12'), ('12', '10')], '2026-11-20T18:00')
     seance([('12', '12'), ('12,5', '8')], '2026-12-03T18:00')
     seance([('12', '12'), ('14', '8'), ('14', '7')], '2026-12-14T18:00')
-    expect(pg.locator('.toast')).to_contain_text('Nouveau record : Poids 14 kg')
 
     # brouillon gardé si l'app est tuée en pleine séance, bouton retour, saisie invalide
-    B('Noter mes stats').click(); expect(pg.locator('.set')).to_have_count(3)
+    B('Noter').click(); expect(pg.locator('.set')).to_have_count(3)
     S(0).get_by_role('button', name='Plus, Poids').click(); expect(S(0).get_by_label('Poids', exact=True)).to_have_value('13')
     S(0).get_by_label('Répétitions', exact=True).fill('10'); shot('05-seance'); pg.wait_for_timeout(400); pg.reload()
     B('Reprendre la saisie en cours').click(); expect(S(0).get_by_label('Répétitions', exact=True)).to_have_value('10')
@@ -93,23 +92,21 @@ with sync_playwright() as p:
     S(0).get_by_label('Poids', exact=True).fill('abc'); B('Enregistrer').click()
     expect(pg.locator('.toast')).to_contain_text('nombre'); expect(pg.locator('dialog')).to_have_count(1)
     S(0).get_by_label('Poids', exact=True).fill('15'); B('Enregistrer').click()
-    expect(pg.get_by_text('Historique (4)')).to_be_visible(); pg.wait_for_timeout(3600)
+    HIST(4); pg.wait_for_timeout(3600)
     pg.screenshot(path=str(shots / '06-stats.png'), full_page=True)
-    pg.locator('.entry').first.click(); B('Supprimer').click(); expect(pg.get_by_text('Historique (3)')).to_be_visible()
-    B('Annuler').click(); expect(pg.get_by_text('Historique (4)')).to_be_visible()
+    pg.locator('.entry').first.click(); B('Supprimer').click(); HIST(3)
+    B('Annuler').click(); HIST(4)
     B('Retour').click(); title('Bras'); B('Retour').click(); title('Musculation'); shot('07-categorie'); B('Retour').click()
 
     # course : durée et allure ; exo hors catégorie et sans mesure
     B('Ajouter un exo ou une catégorie').click(); shot('08-ajouter'); choice('Catégorie'); F('Nom').fill('Course à pied'); emoji('courir'); B('Créer').click()
     B('Créer un exo').click(); F('Nom').fill('Sortie longue'); mesure(0, 'Distance', 'km'); mesure(1, 'Temps')
     pg.locator('.measure').nth(1).get_by_role('button', name='Durée').click()
-    B('+ Calcul').click(); F('Nom de la mesure').nth(2).fill('Allure'); F('Unité').nth(2).fill('/km')
-    F('Première mesure').select_option(label='Temps'); B('÷').click(); F('Deuxième mesure').select_option(label='Distance')
-    pg.locator('.measure').nth(2).get_by_role('button', name='le plus bas').click(); B('Créer').click()
-    B('Noter mes stats').click(); F('Distance').fill('10'); F('Temps, min').fill('52'); F('Temps, s').fill('30'); shot('09-course'); B('Enregistrer').click()
-    expect(pg.locator('.records')).to_contain_text('5:15 /km')
+    B('Créer').click()
+    B('Noter').click(); F('Distance').fill('10'); F('Temps, min').fill('52'); F('Temps, s').fill('30'); shot('09-course'); B('Enregistrer').click()
+    expect(pg.locator('.entry')).to_contain_text('52:30')
     tab('Exos'); B('Ajouter un exo ou une catégorie').click(); choice('Exo'); F('Nom').fill('Étirements'); B('Créer').click()
-    B('Noter mes stats').click(); B('Enregistrer').click(); expect(pg.locator('.entry').first).to_contain_text('Fait')
+    B('Noter').click(); B('Enregistrer').click(); expect(pg.locator('.entry').first).to_contain_text('Fait')
     tab('Exos'); expect(pg.locator('.rack li')).to_have_count(3); pg.wait_for_timeout(3600); shot('10-accueil')
 
     # ordre par glisser
@@ -145,7 +142,7 @@ with sync_playwright() as p:
     for w in (320, 360):
         pg.set_viewport_size({'width': w, 'height': 640})
         assert pg.evaluate('document.documentElement.scrollWidth') <= w, w
-    pg.set_viewport_size({'width': 320, 'height': 640}); B('Noter mes stats').click(); shot('15-petit')
+    pg.set_viewport_size({'width': 320, 'height': 640}); B('Ajouter une série').click(); shot('15-petit')
     assert not errs, errs
     ctx.close()
 print('e2e OK', shots)
