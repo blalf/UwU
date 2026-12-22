@@ -4,7 +4,7 @@ import { h, icon, iconBtn, btn, disc, sheet, seg, toast, guard, confirmSheet } f
 import * as x from './stats.js';
 
 const label = (text, ...ctl) => h('label', { class: 'field' }, h('span', {}, text), ...ctl);
-const plural = (n, s, p = s + 's') => `${n} ${n > 1 ? p : s}`;
+export const plural = (n, s, p = s + 's') => `${n} ${n > 1 ? p : s}`;
 
 /* ---------- emojis ---------- */
 let emojis;
@@ -51,7 +51,7 @@ export function chooseNew(parent) {
 
 export function nodeForm({ type, parent = null, id }) {
   const old = id && node(id);
-  const n = old ? structuredClone(old) : { id: uid(), type, parent, name: '', emoji: '', color: parent ? null : COLORS[children(null).length % COLORS.length], order: 0, created: Date.now(), ...(type === 'exo' ? { multi: false, fields: [newField()] } : {}) };
+  const n = old ? structuredClone(old) : { id: uid(), type, parent, name: '', emoji: '', color: parent ? null : COLORS[children(null).length % COLORS.length], order: 0, created: Date.now(), ...(type === 'exo' ? fromTemplate(parent) : {}) };
   const isExo = n.type === 'exo';
   const title = old ? (isExo ? 'Modifier l\'exo' : 'Modifier la catégorie') : isExo ? 'Nouvel exo' : parent ? 'Nouvelle sous-catégorie' : 'Nouvelle catégorie';
   return sheet(title, (api) => {
@@ -81,6 +81,14 @@ export function nodeForm({ type, parent = null, id }) {
 }
 
 /* ---------- mesures d'un exo ---------- */
+function copyFields(fields) {
+  const map = new Map(fields.map((f) => [f.id, uid()])), ref = (r) => ({ a: map.get(r.a) || '', b: map.get(r.b) || '' });
+  return fields.map((f) => ({ ...f, id: map.get(f.id), ...(f.kind === 'calc' ? ref(f) : {}), ...(f.auto ? { auto: { ...f.auto, ...ref(f.auto) } } : {}) }));
+}
+function fromTemplate(parent) { // un exo créé dans Musculation part avec Reps et Poids
+  const tpl = st.path(parent).reverse().find((c) => c.tpl)?.tpl;
+  return tpl ? { multi: tpl.multi, fields: copyFields(tpl.fields) } : { multi: false, fields: [newField()] };
+}
 const newField = () => ({ id: uid(), name: '', unit: '', kind: 'number', better: 'up', step: 1 });
 function finishFields(n) {
   n.fields = n.fields.filter((f) => f.name.trim() || f.unit.trim() || f.kind === 'calc');
@@ -109,16 +117,16 @@ function fieldsEditor(n, exists) {
           h('input', { value: f.name, placeholder: f.kind === 'calc' ? 'Nom du calcul' : 'Nom de la mesure', 'aria-label': 'Nom de la mesure', maxlength: 60, autocomplete: 'off', oninput: (e) => { f.name = e.target.value; list.querySelectorAll(`option[value="${CSS.escape(f.id)}"]`).forEach((o) => (o.textContent = f.name || f.unit || 'Sans nom')); } }),
           h('input', { value: f.unit, class: 'unit', placeholder: 'Unité', 'aria-label': 'Unité', maxlength: 20, autocomplete: 'off', autocapitalize: 'off', oninput: (e) => (f.unit = e.target.value) }),
           iconBtn('trash', 'Retirer cette mesure', async () => {
-            if (used.has(f.id) && !(await confirmSheet('Retirer cette mesure ?', `« ${f.name} » ne s'affichera plus dans les séances déjà enregistrées.`, 'Retirer'))) return;
+            if (used.has(f.id) && !(await confirmSheet('Retirer cette mesure ?', `« ${f.name} » ne s'affichera plus dans l\'historique.`, 'Retirer'))) return;
             n.fields = n.fields.filter((o) => o !== f); draw();
           })),
         f.kind === 'calc' && h('div', { class: 'row calc' }, sel(f, 'a'), seg([['mul', '×'], ['div', '÷']], f.op, (v) => (f.op = v), 'Opération'), sel(f, 'b')),
-        f.kind !== 'calc' && !used.has(f.id) && seg([['number', 'Nombre'], ['duration', 'Durée']], f.kind, (v) => { f.kind = v; draw(); }, 'Type'),
+        f.kind !== 'calc' && !used.has(f.id) && seg([['number', 'Nombre'], ['duration', 'Durée']], f.kind, (v) => { f.kind = v; delete f.auto; draw(); }, 'Type'),
         h('div', { class: 'row opt' }, h('span', {}, 'Record'), seg([['up', 'le plus haut'], ['down', 'le plus bas'], ['none', 'aucun']], f.better, (v) => (f.better = v), 'Record')),
         f.kind === 'number' && h('label', { class: 'row opt' }, h('span', {}, 'Pas des boutons + et −'),
           h('input', { class: 'unit', inputmode: 'decimal', value: x.num(f.step), onchange: (e) => { const v = x.parseNum(e.target.value); if (v > 0) f.step = v; e.target.value = x.num(f.step); } })))),
       known.size > 0 && h('div', { class: 'chips' }, h('span', { class: 'muted' }, 'Déjà utilisées :'), [...known.values()].slice(0, 10).map((f) =>
-        h('button', { type: 'button', class: 'chip', onclick: () => { n.fields = n.fields.filter((o) => o.kind === 'calc' || o.name.trim() || o.unit.trim()); n.fields.push({ ...f, id: uid() }); draw(); } }, f.name + (f.unit && f.unit !== f.name ? ` (${f.unit})` : '')))) || '',
+        h('button', { type: 'button', class: 'chip', onclick: () => { n.fields = n.fields.filter((o) => o.kind === 'calc' || o.name.trim() || o.unit.trim()); n.fields.push({ ...f, id: uid(), auto: undefined, main: undefined }); draw(); } }, f.name + (f.unit && f.unit !== f.name ? ` (${f.unit})` : '')))) || '',
       h('div', { class: 'row' },
         btn('+ Mesure', () => { n.fields.push(newField()); draw(); list.querySelectorAll('.measure')[n.fields.length - 1].querySelector('input').focus(); }, 'plain'),
         raw.length >= 1 ? btn('+ Calcul', () => { n.fields.push({ ...newField(), kind: 'calc', op: 'mul', a: '', b: '' }); draw(); }, 'plain') : ''),
@@ -131,15 +139,14 @@ function fieldsEditor(n, exists) {
     h('span', {}, 'Ce que tu mesures'),
     !exists && others.length > 0 && h('select', { 'aria-label': 'Copier les mesures d\'un autre exo', onchange: (e) => {
       const o = node(e.target.value); if (!o) return;
-      const map = new Map(o.fields.map((f) => [f.id, uid()]));
-      n.fields = o.fields.map((f) => ({ ...f, id: map.get(f.id), ...(f.kind === 'calc' ? { a: map.get(f.a), b: map.get(f.b) } : {}) }));
+      n.fields = copyFields(o.fields);
       n.multi = multi.checked = o.multi; draw();
     } }, h('option', { value: '' }, 'Copier les mesures d\'un autre exo'), others.map((o) => h('option', { value: o.id }, st.path(o.id).map((p) => p.name).join(' / ')))),
     list,
-    h('label', { class: 'switch' }, h('span', {}, 'Plusieurs séries par séance'), multi));
+    h('label', { class: 'switch' }, h('span', {}, 'Plusieurs séries'), multi));
 }
 
-/* ---------- enregistrer une séance ---------- */
+/* ---------- noter des stats ---------- */
 const toRaw = (v, f) => (v == null ? '' : f.kind === 'duration' ? [Math.floor(v / 3600) || '', Math.floor((v % 3600) / 60) || '', Math.round(v % 60) || ''].map(String) : x.num(v).replace(/[\s\u202f\u00a0]/g, ''));
 function fromRaw(r, f) { // undefined = vide, null = invalide
   if (f.kind === 'duration') {
@@ -151,21 +158,24 @@ function fromRaw(r, f) { // undefined = vide, null = invalide
 }
 const localISO = (t) => { const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 
-export function entryForm(exoId, entryId) {
+export function entryForm(exoId, entryId, seanceId) {
   const exo = node(exoId), fields = x.inputs(exo), old = entryId && S.entries.get(entryId);
   const key = 'draft:' + exoId, draft = !old && st.getMeta(key);
+  const live = st.openSeance(), into = old ? old.seance : seanceId || live?.id || null, group = into && S.seances.get(into);
+  const startAt = group?.end ? group.at : null; // séance déjà finie : on date les stats de ce jour-là
   const last = st.entriesOf(exoId).find((e) => e.id !== entryId && (!old || e.at < old.at));
   const rawSet = (s) => Object.fromEntries(fields.map((f) => [f.id, toRaw(s[f.id], f)]));
   const f0 = old
-    ? { at: old.at, note: old.note, rows: old.sets.length ? old.sets.map(rawSet) : [{}] }
-    : draft ? structuredClone(draft) : { at: null, note: '', rows: exo.multi && last?.sets.length ? last.sets.map(() => ({})) : [{}] };
-  const ghost = (i) => (old || !last ? {} : last.sets[i] || last.sets.at(-1) || {});
+    ? { at: old.at, note: old.note, seance: into, rows: old.sets.length ? old.sets.map(rawSet) : [{}] }
+    : draft ? { ...structuredClone(draft), ...(into ? { seance: into } : {}) } : { at: startAt, seance: into, note: '', rows: exo.multi && last?.sets.length ? last.sets.map(() => ({})) : [{}] };
+  const ghost = (i) => (!last ? {} : last.sets[i] || last.sets.at(-1) || {});
   let saved = false, timer;
   const touch = () => { if (old) return; clearTimeout(timer); timer = setTimeout(() => !saved && st.setMeta(key, structuredClone(f0)).catch(() => {}), 250); };
 
   return sheet(exo.name, (api) => {
     api.el.dataset.c = colorOf(exo);
-    const rows = h('div', { class: 'sets' });
+    const rows = h('div', { class: 'sets', oninput: () => autos.forEach((a) => a()) });
+    let autos = [];
     const input = (f, r, i) => {
       const g = ghost(i)[f.id];
       if (f.kind === 'duration') {
@@ -176,14 +186,20 @@ export function entryForm(exoId, entryId) {
             h('input', { inputmode: 'numeric', value: r[f.id][k], placeholder: gr ? String(gr[k]) : '0', 'aria-label': `${f.name}, ${u}`, 'data-f': f.id, maxlength: 4, onfocus: (e) => e.target.select(), oninput: (e) => { r[f.id][k] = e.target.value.trim(); e.target.removeAttribute('aria-invalid'); touch(); } }), u))));
       }
       const inp = h('input', { inputmode: 'decimal', value: r[f.id] || '', placeholder: g == null ? '' : toRaw(g, f), 'aria-label': f.name, 'data-f': f.id, autocomplete: 'off', onfocus: (e) => e.target.select(), oninput: (e) => { r[f.id] = e.target.value.trim(); inp.removeAttribute('aria-invalid'); touch(); } });
-      const bump = (d) => () => { const v = x.parseNum(inp.value) ?? g ?? 0; inp.value = r[f.id] = toRaw(Math.max(0, +(v + d * (f.step || 1)).toFixed(4)), f); inp.removeAttribute('aria-invalid'); touch(); };
-      return h('div', { class: 'num' }, h('span', {}, f.name + (f.unit && f.unit !== f.name ? ` (${f.unit})` : '')),
+      if (f.auto) autos.push(() => { // affiche en gris la valeur calculée
+        const v = x.setValue(Object.fromEntries(fields.filter((o) => o !== f).map((o) => [o.id, fromRaw(r[o.id], o) ?? undefined])), f, exo.fields);
+        inp.placeholder = v == null ? 'auto' : toRaw(v, f);
+      });
+      const bump = (d) => () => { const v = x.parseNum(inp.value) ?? g ?? 0; inp.value = r[f.id] = toRaw(Math.max(0, +(v + d * (f.step || 1)).toFixed(4)), f); inp.removeAttribute('aria-invalid'); autos.forEach((a) => a()); touch(); };
+      return h('div', { class: 'num' }, h('span', {}, f.name + (f.unit && f.unit.toLowerCase() !== f.name.toLowerCase() ? ` (${f.unit})` : '')),
         h('div', { class: 'step' }, iconBtn('minus', `Moins, ${f.name}`, bump(-1)), inp, iconBtn('plus', `Plus, ${f.name}`, bump(1))));
     };
     const draw = () => {
+      autos = [];
       rows.replaceChildren(...f0.rows.map((r, i) => h('div', { class: 'set' },
         exo.multi && h('div', { class: 'set-h' }, h('strong', {}, `Série ${i + 1}`), f0.rows.length > 1 && iconBtn('close', `Retirer la série ${i + 1}`, () => { f0.rows.splice(i, 1); draw(); touch(); })),
         h('div', { class: 'nums' }, fields.map((f) => input(f, r, i))))));
+      autos.forEach((a) => a());
     };
     draw();
     const when = h('input', { type: 'datetime-local', value: localISO(f0.at || Date.now()), 'aria-label': 'Date et heure', onchange: (e) => { f0.at = e.target.value ? new Date(e.target.value).getTime() : null; touch(); } });
@@ -201,7 +217,7 @@ export function entryForm(exoId, entryId) {
       });
       if (bad) { bad.focus(); return toast('Ce champ attend un nombre.'); }
       if (fields.length && !sets.length && !f0.note.trim()) return toast('Remplis au moins une mesure.');
-      const e = { id: old?.id || uid(), exo: exoId, at: f0.at || Date.now(), sets, note: f0.note.trim() };
+      const e = { id: old?.id || uid(), exo: exoId, at: f0.at || Date.now(), sets, note: f0.note.trim(), seance: S.seances.has(f0.seance) ? f0.seance : null };
       const recs = x.newRecords(e, st.entriesOf(exoId).filter((o) => o.id !== e.id && o.at <= e.at), exo.fields);
       saved = true; clearTimeout(timer);
       try { await st.saveEntry(e); } catch (err) { saved = false; throw err; }
@@ -209,20 +225,22 @@ export function entryForm(exoId, entryId) {
       navigator.vibrate?.(recs.length ? [40, 60, 40] : 25);
       await api.close();
       self.dispatchEvent(new Event('uwu:render'));
-      toast(recs.length ? `Nouveau record : ${recs.map((f) => `${f.name} ${x.fmt(x.entryValue(e, f, exo.fields), f, exo.fields)}`).join(', ')}` : 'Séance enregistrée.');
+      toast(recs.length ? `Nouveau record : ${recs.map((f) => `${f.name} ${x.fmt(x.entryValue(e, f, exo.fields), f, exo.fields)}`).join(', ')}` : 'Enregistré.');
     });
     return [
       !old && last && fields.length > 0 && h('div', { class: 'last' },
         h('span', {}, `${x.ago(last.at)[0].toUpperCase() + x.ago(last.at).slice(1)} : ${x.summary(last, exo)}`),
         btn('Reprendre', () => { f0.rows = (last.sets.length ? last.sets : [{}]).map(rawSet); draw(); touch(); }, 'plain small')),
-      draft && h('p', { class: 'muted' }, 'Séance commencée, reprise là où tu en étais. ', h('button', { type: 'button', class: 'link', onclick: guard(async () => { clearTimeout(timer); await st.setMeta(key, undefined); await api.close(); entryForm(exoId); }) }, 'Repartir de zéro')),
+      draft && h('p', { class: 'muted' }, 'Saisie commencée, reprise là où tu en étais. ', h('button', { type: 'button', class: 'link', onclick: guard(async () => { clearTimeout(timer); await st.setMeta(key, undefined); await api.close(); entryForm(exoId, null, seanceId); }) }, 'Repartir de zéro')),
       fields.length ? rows : h('p', { class: 'muted' }, 'Cet exo n\'a pas de mesure, tu enregistres juste que tu l\'as fait.'),
       exo.multi && fields.length > 0 && btn('+ Série', () => { f0.rows.push(structuredClone(f0.rows.at(-1) || {})); draw(); touch(); rows.lastChild.scrollIntoView({ block: 'nearest' }); }, 'plain wide'),
       label('Note', h('textarea', { rows: 2, value: f0.note, maxlength: 2000, oninput: (e) => { f0.note = e.target.value; touch(); } })),
       label('Quand', when),
+      S.seances.size > 0 && label('Séance', h('select', { onchange: (e) => { f0.seance = e.target.value || null; touch(); } }, h('option', { value: '' }, 'Aucune'),
+        [...new Set([group, ...st.seances().slice(0, 30)].filter(Boolean))].map((s) => h('option', { value: s.id, selected: s.id === f0.seance }, `${s.name}, ${x.ago(s.at)}`)))),
       h('div', { class: 'actions sticky' }, old && btn('Supprimer', guard(async () => {
         const undo = await st.removeEntry(old.id); await api.close(); self.dispatchEvent(new Event('uwu:render'));
-        toast('Séance supprimée.', { label: 'Annuler', run: guard(async () => { await undo(); self.dispatchEvent(new Event('uwu:render')); }) });
+        toast('Supprimé.', { label: 'Annuler', run: guard(async () => { await undo(); self.dispatchEvent(new Event('uwu:render')); }) });
       }), 'plain danger-t'), btn('Enregistrer', save, 'main')),
     ];
   }, { cls: 'tall' }).done.then(() => self.dispatchEvent(new Event('uwu:render')));
@@ -237,7 +255,7 @@ export function nodeMenu(id) {
     h('button', { type: 'button', class: 'choice danger-t', onclick: guard(async () => {
       await api.close();
       const exos = st.subtree(id).filter((c) => c.type === 'exo' && c.id !== id).length, es = st.entriesUnder(id).length;
-      const what = [exos && plural(exos, 'exo'), es && plural(es, 'séance')].filter(Boolean).join(' et ');
+      const what = [exos && plural(exos, 'exo'), es && plural(es, 'enregistrement')].filter(Boolean).join(' et ');
       if (what && !(await confirmSheet(`Supprimer « ${n.name} » ?`, `Ça supprime aussi ${what}.`, 'Supprimer'))) return;
       const undo = await st.removeNode(id);
       location.replace(n.parent ? `#/c/${n.parent}` : '#/');
@@ -245,11 +263,7 @@ export function nodeMenu(id) {
     }) }, h('strong', {}, 'Supprimer')),
   ]);
 }
-export function reorderSheet(parent) {
-  const lists = [];
-  const list = (type, title) => {
-    const items = children(parent, type);
-    if (items.length < 2) return null;
+function sortable(items) {
     const ul = h('ul', { class: 'reorder' }, items.map((n) => {
       const li = h('li', { 'data-id': n.id }, disc(n, colorOf(n), 'small'), h('span', {}, n.name));
       const move = (d) => { const o = d < 0 ? li.previousElementSibling : li.nextElementSibling; if (o) d < 0 ? o.before(li) : o.after(li); };
@@ -267,12 +281,22 @@ export function reorderSheet(parent) {
       li.append(grip);
       return li;
     }));
-    lists.push(ul);
-    return [h('h3', {}, title), ul];
+    return ul;
+}
+export function reorderSheet(parent) {
+  const lists = [];
+  const list = (items, title) => {
+    if (items.length < 2) return null;
+    lists.push(sortable(items));
+    return [title && h('h3', {}, title), lists.at(-1)];
   };
-  sheet('Changer l\'ordre', (api) => [list('cat', 'Catégories'), list('exo', 'Exos'),
+  sheet('Changer l\'ordre', (api) => [...(parent ? [list(children(parent, 'cat'), 'Catégories'), list(children(parent, 'exo'), 'Exos')] : [list(children(null))]),
     h('div', { class: 'actions sticky' }, btn('Enregistrer', guard(async () => {
       for (const ul of lists) await st.reorder([...ul.children].map((li) => li.dataset.id));
       await api.close(); self.dispatchEvent(new Event('uwu:render'));
     }), 'main'))].flat());
+}
+export function sortSheet(items, onsave) {
+  const ul = sortable(items);
+  sheet('Changer l\'ordre', (api) => [ul, h('div', { class: 'actions sticky' }, btn('Enregistrer', guard(async () => { await onsave([...ul.children].map((li) => li.dataset.id)); await api.close(); self.dispatchEvent(new Event('uwu:render')); }), 'main'))]);
 }

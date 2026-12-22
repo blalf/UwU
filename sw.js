@@ -5,7 +5,7 @@ const CACHE = PREFIX + self.APP_VERSION;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/version.js', 'js/app.js', 'js/db.js', 'js/store.js', 'js/stats.js', 'js/ui.js',
-  'js/forms.js', 'js/chart.js', 'js/log.js',
+  'js/forms.js', 'js/chart.js', 'js/log.js', 'js/presets.js', 'js/seances.js',
   'data/emojis.json',
   'fonts/barlow-latin-400-normal.woff2', 'fonts/barlow-latin-600-normal.woff2',
   'fonts/barlow-condensed-latin-600-normal.woff2',

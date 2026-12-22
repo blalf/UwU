@@ -26,7 +26,8 @@ function combine(a, b, f, fields) {
   return d ? a / d : null;
 }
 export function setValue(set, f, fields) {
-  if (f.kind !== 'calc') return set[f.id] ?? null;
+  // auto : mesure saisie à la main, ou calculée depuis deux autres si elle est vide
+  if (f.kind !== 'calc') return set[f.id] ?? (f.auto ? combine(set[f.auto.a], set[f.auto.b], f.auto, fields) : null);
   return combine(set[f.a], set[f.b], f, fields);
 }
 // agg : 'best' | 'total' | 'mean'
@@ -59,14 +60,16 @@ export function newRecords(entry, others, fields) {
     return f.better !== 'none' && old && v != null && (f.better === 'down' ? v < old.v - 1e-9 : v > old.v + 1e-9);
   });
 }
-export const setText = (set, exo) => inputs(exo).filter((f) => set[f.id] != null).map((f) => fmt(set[f.id], f, exo.fields)).join(', ');
+export const setValues = (set, exo) => inputs(exo).map((f) => fmt(setValue(set, f, exo.fields), f, exo.fields)).filter(Boolean);
+export const mainField = (exo) => exo.fields.find((f) => f.main) || exo.fields[0];
+export const setText = (set, exo) => setValues(set, exo).join(', ');
 export function summary(entry, exo) {
   if (!entry.sets.length) return 'Fait';
   const t = entry.sets.map((s) => setText(s, exo)).filter(Boolean);
   if (!t.length) return 'Fait';
   if (t.length === 1) return t[0];
   if (t.every((x) => x === t[0])) return `${t.length} séries, ${t[0]}`;
-  const f = inputs(exo)[0], best = entryValue(entry, f, exo.fields);
+  const f = mainField(exo), best = entryValue(entry, f, exo.fields);
   return `${t.length} séries` + (best == null ? '' : `, ${f.better === 'down' ? 'min' : 'max'} ${fmt(best, f, exo.fields)}`);
 }
 

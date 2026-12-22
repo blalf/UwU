@@ -14,8 +14,9 @@ export function h(tag, props = {}, ...kids) {
   return el;
 }
 const ICONS = {
-  back: 'M15 5l-7 7 7 7', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', close: 'M6 6l12 12M18 6L6 18',
+  check: 'M5 12.5l4.5 4.5L19 7.5', back: 'M15 5l-7 7 7 7', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', close: 'M6 6l12 12M18 6L6 18',
   edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', sort: 'M4 8h16M4 16h16', next: 'M9 5l7 7-7 7', trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+  list: 'M9 6h11M9 12h11M9 18h11M4 6h.5M4 12h.5M4 18h.5',
   home: 'M4 9v6M7 6v12M17 6v12M20 9v6M7 12h10', journal: 'M5 6h14v14H5zM5 11h14M9 3v5M15 3v5', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
 };
 export const icon = (n) => h('svg', { viewBox: '0 0 24 24', class: 'ico', 'aria-hidden': 'true' }, h('path', { d: ICONS[n] }));

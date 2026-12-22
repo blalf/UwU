@@ -28,8 +28,12 @@ assert.equal(x.weeks([{ at: new Date(2026, 9, 25, 23, 30).getTime() }, { at: now
 const d = st.normalize({ nodes: [{ id: 'a', type: 'cat', parent: 'b', name: 'A' }, { id: 'b', type: 'cat', parent: 'a', name: 'B' }, { id: 'x', type: 'exo', parent: 'zzz', name: '<img src=x>', fields: [kg] }], entries: [{ id: '1', exo: 'x', at: 5, sets: [{ k: 'NaN', r: 2 }] }, { id: '2', exo: 'nope', at: 5 }] });
 assert(!(d.nodes.get('a').parent && d.nodes.get('b').parent)); assert.equal(d.nodes.get('x').parent, null); assert.equal(d.entries.size, 1); assert.deepEqual(d.entries.get('1').sets, [{ r: 2 }]);
 assert.throws(() => st.normalize({ foo: 1 }));
+const vit = { id: 'w', name: 'Vitesse', unit: 'km/h', kind: 'number', better: 'up', auto: { op: 'div', a: 'd', b: 't' } }, C = [t, km, vit];
+assert.equal(x.entryValue({ sets: [{ d: 10, t: 3000 }] }, vit, C), 12); assert.equal(x.entryValue({ sets: [{ d: 10, t: 3000, w: 11 }] }, vit, C), 11); assert.equal(x.entryValue({ sets: [{ d: 10 }] }, vit, C), null);
+const n2 = st.normalize({ nodes: [{ id: 'x', type: 'exo', name: 'X', fields: C }], entries: [{ id: '1', exo: 'x', at: 5, seance: 's' }, { id: '2', exo: 'x', at: 5, seance: 'non' }], seances: [{ id: 's', at: 1, exos: ['x', 'x'] }] });
+assert.equal(n2.entries.get('1').seance, 's'); assert.equal(n2.entries.get('2').seance, null); assert.deepEqual(n2.seances.get('s').exos, ['x']); assert.deepEqual(n2.nodes.get('x').fields[2].auto, vit.auto);
 const files = [...readFileSync('sw.js', 'utf8').match(/FILES = \[([\s\S]*?)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
 for (const f of files) assert(existsSync(f), 'sw.js liste un fichier absent : ' + f);
-for (const f of ['db', 'store', 'stats', 'ui', 'forms', 'chart', 'log', 'app']) assert(files.includes(`js/${f}.js`));
+for (const f of ['db', 'store', 'stats', 'ui', 'forms', 'chart', 'log', 'app', 'presets', 'seances']) assert(files.includes(`js/${f}.js`));
 console.log('unit OK');
 process.exit(0); // BroadcastChannel garde node ouvert

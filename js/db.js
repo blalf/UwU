@@ -1,8 +1,8 @@
 // IndexedDB. Le nom est préfixé car le stockage est partagé entre toutes les apps de blalf.github.io.
 // Règle : ne jamais renommer DB_NAME ni supprimer un store, sinon les données sont perdues.
 const DB_NAME = 'uwu-sport';
-const DB_VERSION = 1;
-export const STORES = ['nodes', 'entries', 'meta', 'backups', 'logs'];
+const DB_VERSION = 2;
+export const STORES = ['nodes', 'entries', 'seances', 'meta', 'backups', 'logs'];
 let dbp;
 
 export function open() {
@@ -13,6 +13,7 @@ export function open() {
       const make = (n, o) => db.objectStoreNames.contains(n) || db.createObjectStore(n, o);
       make('nodes', { keyPath: 'id' });
       make('entries', { keyPath: 'id' });
+      make('seances', { keyPath: 'id' }); // v2
       make('meta', { keyPath: 'key' });
       make('backups', { keyPath: 'at' });
       make('logs', { keyPath: 'n', autoIncrement: true });

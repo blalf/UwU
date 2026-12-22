@@ -50,7 +50,13 @@ with sync_playwright() as p:
         F('Unité').nth(i).fill(unite)
 
     pg.goto(f'http://localhost:{srv.server_port}/UwU/')
-    expect(pg.get_by_text("C'est vide")).to_be_visible(); shot('01-vide')
+    expect(pg.locator('.rack li')).to_have_count(2); shot('00-modeles')
+    # les modèles supprimés ne reviennent pas tout seuls
+    for n in ('Course à pied', 'Musculation'):
+        pg.locator('.rack a', has_text=n).click(); title(n); pg.get_by_role('button', name='Gérer cet').click(); choice('Supprimer')
+        if n == 'Musculation': B('Supprimer').click()
+        expect(pg.locator('.toast')).to_contain_text(n)
+    pg.reload(); expect(pg.get_by_text("C'est vide")).to_be_visible(); shot('01-vide')
     pg.evaluate("caches.open('ivoire-v1')")  # une autre app du même domaine ne doit rien perdre
 
     # catégorie > sous-catégorie > exo avec mesure calculée
@@ -63,11 +69,11 @@ with sync_playwright() as p:
     mesure(0, 'Poids', 'kg'); mesure(1, 'Répétitions', 'reps')
     B('+ Calcul').click(); F('Nom de la mesure').nth(2).fill('Volume'); F('Unité').nth(2).fill('kg')
     F('Première mesure').select_option(label='Poids'); F('Deuxième mesure').select_option(label='Répétitions')
-    pg.get_by_label('Plusieurs séries par séance').check(); shot('04-exo'); B('Créer').click(); title('Curl haltères')
+    pg.get_by_label('Plusieurs séries').check(); shot('04-exo'); B('Créer').click(); title('Curl haltères')
 
     S = lambda i: pg.locator('.set').nth(i)
     def seance(sets, date):
-        B('Enregistrer une séance').click()
+        B('Noter mes stats').click()
         while pg.locator('.set').count() < len(sets): B('+ Série').click()
         for i, (k, r) in enumerate(sets):
             S(i).get_by_label('Poids', exact=True).fill(k); S(i).get_by_label('Répétitions', exact=True).fill(r)
@@ -78,12 +84,12 @@ with sync_playwright() as p:
     expect(pg.locator('.toast')).to_contain_text('Nouveau record : Poids 14 kg')
 
     # brouillon gardé si l'app est tuée en pleine séance, bouton retour, saisie invalide
-    B('Enregistrer une séance').click(); expect(pg.locator('.set')).to_have_count(3)
+    B('Noter mes stats').click(); expect(pg.locator('.set')).to_have_count(3)
     S(0).get_by_role('button', name='Plus, Poids').click(); expect(S(0).get_by_label('Poids', exact=True)).to_have_value('13')
     S(0).get_by_label('Répétitions', exact=True).fill('10'); shot('05-seance'); pg.wait_for_timeout(400); pg.reload()
-    B('Reprendre la séance en cours').click(); expect(S(0).get_by_label('Répétitions', exact=True)).to_have_value('10')
+    B('Reprendre la saisie en cours').click(); expect(S(0).get_by_label('Répétitions', exact=True)).to_have_value('10')
     pg.go_back(); no_sheet(); title('Curl haltères')
-    B('Reprendre la séance en cours').click(); B('Reprendre').click(); expect(S(2).get_by_label('Poids', exact=True)).to_have_value('14')
+    B('Reprendre la saisie en cours').click(); B('Reprendre').click(); expect(S(2).get_by_label('Poids', exact=True)).to_have_value('14')
     S(0).get_by_label('Poids', exact=True).fill('abc'); B('Enregistrer').click()
     expect(pg.locator('.toast')).to_contain_text('nombre'); expect(pg.locator('dialog')).to_have_count(1)
     S(0).get_by_label('Poids', exact=True).fill('15'); B('Enregistrer').click()
@@ -100,11 +106,11 @@ with sync_playwright() as p:
     B('+ Calcul').click(); F('Nom de la mesure').nth(2).fill('Allure'); F('Unité').nth(2).fill('/km')
     F('Première mesure').select_option(label='Temps'); B('÷').click(); F('Deuxième mesure').select_option(label='Distance')
     pg.locator('.measure').nth(2).get_by_role('button', name='le plus bas').click(); B('Créer').click()
-    B('Enregistrer une séance').click(); F('Distance').fill('10'); F('Temps, min').fill('52'); F('Temps, s').fill('30'); shot('09-course'); B('Enregistrer').click()
+    B('Noter mes stats').click(); F('Distance').fill('10'); F('Temps, min').fill('52'); F('Temps, s').fill('30'); shot('09-course'); B('Enregistrer').click()
     expect(pg.locator('.records')).to_contain_text('5:15 /km')
     tab('Exos'); B('Ajouter un exo ou une catégorie').click(); choice('Exo'); F('Nom').fill('Étirements'); B('Créer').click()
-    B('Enregistrer une séance').click(); B('Enregistrer').click(); expect(pg.locator('.entry')).to_contain_text('Fait')
-    tab('Exos'); expect(pg.locator('.rack li')).to_have_count(2); pg.wait_for_timeout(3600); shot('10-accueil')
+    B('Noter mes stats').click(); B('Enregistrer').click(); expect(pg.locator('.entry').first).to_contain_text('Fait')
+    tab('Exos'); expect(pg.locator('.rack li')).to_have_count(3); pg.wait_for_timeout(3600); shot('10-accueil')
 
     # ordre par glisser
     B("Changer l'ordre").click(); g = pg.locator('.grip').nth(0).bounding_box(); t = pg.locator('.reorder li').nth(1).bounding_box()
@@ -118,16 +124,16 @@ with sync_playwright() as p:
     f = shots / 'save.blalf'; dl.value.save_as(f)
     assert dl.value.suggested_filename.endswith('.blalf') and len(json.loads(f.read_text())['entries']) == 6
     tab('Exos'); pg.locator('.rack a', has_text='Musculation').click(); B('Gérer cette catégorie').click(); choice('Supprimer')
-    expect(pg.locator('dialog')).to_contain_text('1 exo et 4 séances'); B('Supprimer').click()
-    expect(pg.locator('.rack li')).to_have_count(1); B('Annuler').click(); expect(pg.locator('.rack li')).to_have_count(2)
+    expect(pg.locator('dialog')).to_contain_text('1 exo et 4 enregistrements'); B('Supprimer').click()
+    expect(pg.locator('.rack li')).to_have_count(2); B('Annuler').click(); expect(pg.locator('.rack li')).to_have_count(3)
 
     # hors ligne, puis mise à jour : les données restent
     pg.wait_for_function('navigator.serviceWorker.controller'); ctx.set_offline(True); pg.reload()
-    expect(pg.locator('.rack li')).to_have_count(2); ctx.set_offline(False)
+    expect(pg.locator('.rack li')).to_have_count(3); ctx.set_offline(False)
     (app / 'js/version.js').write_text("self.APP_VERSION = '9.9.9';")
     tab('Réglages'); pg.locator('.entry', has_text='mise à jour').click(); B('Mettre à jour').click()
     expect(pg.locator('footer')).to_have_text('v9.9.9', timeout=15000)
-    tab('Exos'); expect(pg.locator('.rack li')).to_have_count(2)
+    tab('Exos'); expect(pg.locator('.rack li')).to_have_count(3)
     ks = sorted(pg.evaluate('caches.keys()')); assert ks == ['ivoire-v1', 'uwu-sport-9.9.9'], ks
 
     # import
@@ -139,7 +145,7 @@ with sync_playwright() as p:
     for w in (320, 360):
         pg.set_viewport_size({'width': w, 'height': 640})
         assert pg.evaluate('document.documentElement.scrollWidth') <= w, w
-    pg.set_viewport_size({'width': 320, 'height': 640}); B('Enregistrer une séance').click(); shot('15-petit')
+    pg.set_viewport_size({'width': 320, 'height': 640}); B('Noter mes stats').click(); shot('15-petit')
     assert not errs, errs
     ctx.close()
 print('e2e OK', shots)
