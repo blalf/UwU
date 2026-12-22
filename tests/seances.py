@@ -25,7 +25,7 @@ with sync_playwright() as p:
     B('Enregistrer une séance').click(); F('Reps').fill('30'); B('Enregistrer').click(); expect(pg.locator('.entry')).to_have_count(1)
     pg.wait_for_function('navigator.serviceWorker.controller'); pg.reload()
     shutil.rmtree(app); shutil.copytree(root, app, ignore=shutil.ignore_patterns('.git', 'tests', 'tools'))
-    tab('Réglages'); pg.locator('.entry', has_text='mise à jour').click(); B('Mettre à jour').click(); expect(pg.locator('footer')).to_have_text('v3.4.0', timeout=15000)
+    tab('Réglages'); pg.locator('.entry', has_text='mise à jour').click(); B('Mettre à jour').click(); expect(pg.locator('footer')).to_have_text('v3.5.0', timeout=15000)
     tab('Exos'); expect(pg.locator('.rack li')).to_have_count(4); pg.locator('.rack a', has_text='Pompes').click(); expect(pg.locator('.entry')).to_have_count(1); expect(pg.locator('.entry').first).to_contain_text('30')
     tab('Exos'); shot('20-accueil')
     # course : champs facultatifs, vitesse calculée ou tapée

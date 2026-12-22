@@ -32,7 +32,7 @@ with sync_playwright() as p:
     go('Musculation', 'Jambes', 'Squat'); suppr(); go('Musculation', 'Jambes', 'Leg curl'); suppr(); go('Course à pied'); suppr(); go('Calisthénie', 'Jambes'); suppr()
     pg.wait_for_function('navigator.serviceWorker.controller')
     shutil.rmtree(app); shutil.copytree(root, app, ignore=shutil.ignore_patterns('.git', 'tests', 'tools'))
-    pg.reload(); B('Mettre à jour').click(); expect(pg.locator('footer')).to_have_text('v3.4.0', timeout=15000)
+    pg.reload(); B('Mettre à jour').click(); expect(pg.locator('footer')).to_have_text('v3.5.0', timeout=15000)
     for _ in range(2):
         go(); expect(pg.locator('.rack li')).to_have_text([re.compile(t) for t in ('Sortie', 'Musculation', 'Calisthénie')])
         go('Sortie'); expect(pg.locator('.exo')).to_have_count(2)

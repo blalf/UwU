@@ -39,6 +39,22 @@ const TREES = [
   { key: 'muscu', name: 'Musculation', emoji: '🏋️', color: 'rouge', fields: charge, cats: MUSCU, sign: 'Poids' },
   { key: 'cali', name: 'Calisthénie', emoji: '🤸', color: 'vert', fields: corps, cats: CALI, sign: 'Lest' },
 ];
+// Remet les champs de base manquants d'un exo et les marque. `olds` : copies automatiques, pour retrouver les
+// identifiants d'origine et donc réafficher les valeurs déjà notées.
+function withBase(exo, defaults, strict, olds) {
+  const left = [...exo.fields], ids = new Map(), out = [];
+  const empty = !left.length;
+  for (const d of defaults) {
+    const i = left.findIndex((f) => f.base === d.name || (!f.base && same(f.name, d.name)));
+    let f = i < 0 ? null : left.splice(i, 1)[0];
+    if (!f && !strict && !empty) continue; // muscu : un champ retiré exprès avant la v3.5.0 reste retiré
+    f ||= { ...d, id: olds.flatMap((b) => b.data.nodes.find((n) => n.id === exo.id)?.fields || []).find((o) => same(o.name, d.name) && o.kind === d.kind)?.id || d.id };
+    ids.set(d.id, f.id);
+    out.push({ ...f, base: d.name, ...(d.auto && f.kind === d.kind ? { auto: { ...d.auto, a: ids.get(d.auto.a), b: ids.get(d.auto.b) } } : {}) });
+  }
+  const fields = [...out, ...left];
+  return JSON.stringify(fields) === JSON.stringify(exo.fields) ? null : { ...exo, fields };
+}
 const same = (a, b) => a.trim().toLowerCase() === b.toLowerCase();
 
 // Lancé à chaque démarrage et après un import : reconnaît les éléments de base déjà là, recrée les catégories manquantes.
@@ -46,6 +62,8 @@ export async function ensurePresets() {
   const first = !st.getMeta('presets'), changed = new Map(), all = new Map(S.nodes);
   const put = (n) => { all.set(n.id, n); changed.set(n.id, n); return n; };
   const list = () => [...all.values()];
+  const olds = await st.backups();
+  const base = (n, defaults, strict) => { const f = withBase(n, defaults, strict, olds); if (f) put(f); };
   const kids = (p) => list().filter((n) => n.parent === p);
   const claimed = (key) => list().find((n) => n.preset === key);
   const claim = (key, guess, change = {}) => { // déjà marqué, sinon reconnu puis marqué
@@ -62,7 +80,7 @@ export async function ensurePresets() {
     || make('sortie', { type: 'cat', parent: null, name: 'Sortie', emoji: '👟', color: 'bleu', order: run && !run.parent ? run.order : edge(-1), tpl: { multi: false, fields: sortie() } });
   if (run) put({ ...run, preset: 'sortie/cap', parent: out.id, order: 0, color: null, name: same(run.name, 'Course à pied') ? 'Cap' : run.name });
   [['cap', 'Cap', '🏃'], ['marche', 'Marche', '🚶']].forEach(([k, name, emoji], order) =>
-    claim(`sortie/${k}`, (n) => n.type === 'exo' && n.parent === out.id && same(n.name, name)) || make(`sortie/${k}`, { type: 'exo', parent: out.id, name, emoji, order, multi: false, fields: sortie() }));
+    base(claim(`sortie/${k}`, (n) => n.type === 'exo' && n.parent === out.id && same(n.name, name)) || make(`sortie/${k}`, { type: 'exo', parent: out.id, name, emoji, order, multi: false, fields: sortie() }), sortie(), true));
 
   for (const t of TREES) {
     const root = claim(t.key, (n) => n.type === 'cat' && !n.parent && n.tpl?.fields.some((f) => f.name === t.sign)) || claim(t.key, (n) => n.type === 'cat' && !n.parent && same(n.name, t.name))
@@ -74,15 +92,25 @@ export async function ensurePresets() {
       cat ||= make(key, { type: 'cat', parent: root.id, name, emoji, order });
       exos.forEach((x, k) => {
         const exo = [x].flat()[0], id = `${key}/${exo}`;
-        if (claim(id, (n) => n.type === 'exo' && n.parent === cat.id && same(n.name, exo))) return;
+        const defaults = Array.isArray(x) ? tenu() : t.fields(), there = claim(id, (n) => n.type === 'exo' && n.parent === cat.id && same(n.name, exo));
+        if (there) return base(there, defaults);
         // Un exo absent d'une catégorie présente a été retiré exprès (avant la v3.4.0), sauf Squat, supprimé par erreur.
-        if (fresh || (first && exo === 'Squat')) make(id, { type: 'exo', parent: cat.id, name: exo, order: k, multi: true, fields: Array.isArray(x) ? tenu() : t.fields() });
+        if (fresh || (first && exo === 'Squat')) base(make(id, { type: 'exo', parent: cat.id, name: exo, order: k, multi: true, fields: defaults }), defaults);
       });
     });
   }
+  // Exos ajoutés à la main dans une catégorie de base et restés sans aucun champ : on leur remet ceux de la catégorie, une fois.
+  if (!st.getMeta('fieldsFixed')) {
+    for (const n of list()) {
+      if (n.type !== 'exo' || n.preset || n.fields.length) continue;
+      let c = all.get(n.parent); while (c && !c.tpl) c = all.get(c.parent);
+      if (c?.preset) put({ ...n, multi: c.tpl.multi, fields: c.preset === 'sortie' ? sortie() : TREES.find((t) => t.key === c.preset).fields() });
+    }
+  }
   if (changed.size) {
-    if (first) await st.backup('avant v3.4.0');
+    if (first || !st.getMeta('fieldsFixed')) await st.backup(`avant v${self.APP_VERSION}`);
     await st.addNodes([...changed.values()]);
   }
   if (first) await st.setMeta('presets', self.APP_VERSION);
+  if (!st.getMeta('fieldsFixed')) await st.setMeta('fieldsFixed', self.APP_VERSION);
 }

@@ -42,6 +42,7 @@ function cleanField(f) {
   const o = { id: str(String(f.id)), name: str(f.name, 60) || 'Mesure', unit: str(f.unit, 20), kind: pick(f.kind, ['number', 'duration', 'calc'], 'number'), better: pick(f.better, ['up', 'down', 'none'], 'none') };
   if (o.kind === 'number') o.step = Number.isFinite(f.step) && f.step > 0 ? f.step : 1;
   if (f.main) o.main = true;
+  if (f.base) o.base = str(f.base, 60); // champ de base d'un exo de base : non supprimable
   if (o.kind === 'duration' && f.short) o.short = true; // minutes et secondes seulement
   if (o.kind !== 'calc' && f.auto) o.auto = { a: str(f.auto.a), b: str(f.auto.b), op: pick(f.auto.op, ['mul', 'div'], 'mul') };
   if (o.kind === 'calc') { o.a = str(f.a); o.b = str(f.b); o.op = pick(f.op, ['mul', 'div'], 'mul'); }

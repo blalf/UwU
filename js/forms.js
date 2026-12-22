@@ -83,7 +83,7 @@ export function nodeForm({ type, parent = null, id }) {
 /* ---------- mesures d'un exo ---------- */
 function copyFields(fields) {
   const map = new Map(fields.map((f) => [f.id, uid()])), ref = (r) => ({ a: map.get(r.a) || '', b: map.get(r.b) || '' });
-  return fields.map((f) => ({ ...f, id: map.get(f.id), ...(f.kind === 'calc' ? ref(f) : {}), ...(f.auto ? { auto: { ...f.auto, ...ref(f.auto) } } : {}) }));
+  return fields.map((f) => ({ ...f, id: map.get(f.id), base: undefined, ...(f.kind === 'calc' ? ref(f) : {}), ...(f.auto ? { auto: { ...f.auto, ...ref(f.auto) } } : {}) }));
 }
 function fromTemplate(parent) { // un exo créé dans Musculation part avec Reps et Poids
   const tpl = st.path(parent).reverse().find((c) => c.tpl)?.tpl;
@@ -116,16 +116,16 @@ function fieldsEditor(n, exists) {
         h('div', { class: 'row' },
           h('input', { value: f.name, placeholder: f.kind === 'calc' ? 'Nom du calcul' : 'Nom de la mesure', 'aria-label': 'Nom de la mesure', maxlength: 60, autocomplete: 'off', oninput: (e) => { f.name = e.target.value; list.querySelectorAll(`option[value="${CSS.escape(f.id)}"]`).forEach((o) => (o.textContent = f.name || f.unit || 'Sans nom')); } }),
           h('input', { value: f.unit, class: 'unit', placeholder: 'Unité', 'aria-label': 'Unité', maxlength: 20, autocomplete: 'off', autocapitalize: 'off', oninput: (e) => (f.unit = e.target.value) }),
-          iconBtn('trash', 'Retirer cette mesure', async () => {
-            if (used.has(f.id) && !(await confirmSheet('Retirer cette mesure ?', `« ${f.name} » ne s'affichera plus dans l\'historique.`, 'Retirer'))) return;
+          !f.base && iconBtn('trash', 'Retirer cette mesure', async () => {
+            if ((used.has(f.id) || (exists && f.name)) && !(await confirmSheet(`Retirer le champ « ${f.name} » ?`, 'Il disparaît de l\'exo et de tout son historique. Pour effacer un jour, utilise plutôt la corbeille à côté de ce jour.', 'Retirer'))) return;
             n.fields = n.fields.filter((o) => o !== f); draw();
           })),
         f.kind === 'calc' && h('div', { class: 'row calc' }, sel(f, 'a'), seg([['mul', '×'], ['div', '÷']], f.op, (v) => (f.op = v), 'Opération'), sel(f, 'b')),
-        f.kind !== 'calc' && !used.has(f.id) && seg([['number', 'Nombre'], ['duration', 'Durée']], f.kind, (v) => { f.kind = v; delete f.auto; draw(); }, 'Type'),
+        f.kind !== 'calc' && !f.base && !used.has(f.id) && seg([['number', 'Nombre'], ['duration', 'Durée']], f.kind, (v) => { f.kind = v; delete f.auto; draw(); }, 'Type'),
         f.kind === 'number' && h('label', { class: 'row opt' }, h('span', {}, 'Pas des boutons + et −'),
           h('input', { class: 'unit', inputmode: 'decimal', value: x.num(f.step), onchange: (e) => { const v = x.parseNum(e.target.value); if (v > 0) f.step = v; e.target.value = x.num(f.step); } })))),
       known.size > 0 && h('div', { class: 'chips' }, h('span', { class: 'muted' }, 'Déjà utilisées :'), [...known.values()].slice(0, 10).map((f) =>
-        h('button', { type: 'button', class: 'chip', onclick: () => { n.fields = n.fields.filter((o) => o.kind === 'calc' || o.name.trim() || o.unit.trim()); n.fields.push({ ...f, id: uid(), auto: undefined, main: undefined }); draw(); } }, f.name + (f.unit && f.unit !== f.name ? ` (${f.unit})` : '')))) || '',
+        h('button', { type: 'button', class: 'chip', onclick: () => { n.fields = n.fields.filter((o) => o.kind === 'calc' || o.name.trim() || o.unit.trim()); n.fields.push({ ...f, id: uid(), auto: undefined, main: undefined, base: undefined }); draw(); } }, f.name + (f.unit && f.unit !== f.name ? ` (${f.unit})` : '')))) || '',
       h('div', { class: 'row' },
         btn('+ Mesure', () => { n.fields.push(newField()); draw(); list.querySelectorAll('.measure')[n.fields.length - 1].querySelector('input').focus(); }, 'plain'),
       ),
