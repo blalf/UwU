@@ -1,9 +1,9 @@
 import * as st from './store.js';
 import { S, node, children, colorOf } from './store.js';
 import { h, icon, iconBtn, btn, disc, sheet, seg, toast, guard, confirmSheet, sheetOpen, download } from './ui.js';
-import { chooseNew, nodeForm, entryForm, nodeMenu, reorderSheet } from './forms.js';
+import { chooseNew, nodeForm, entryForm, nodeMenu, reorderSheet, deleteDay } from './forms.js';
 import { seancesPage, seancePage, seanceForm } from './seances.js';
-import { addPresets, seedOnce } from './presets.js';
+import { ensurePresets } from './presets.js';
 import * as x from './stats.js';
 import * as logs from './log.js';
 const { log } = logs;
@@ -31,11 +31,12 @@ function setsTable(e, exo) {
 }
 function entryRow(e, withName) {
   const exo = node(e.exo), ago = x.ago(e.at), day = new Date(e.at).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', ...(new Date(e.at).getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
-  return h('li', {}, h('button', { type: 'button', class: 'entry', onclick: () => entryForm(e.exo, e.id) },
+  return h('li', { class: 'day' }, h('button', { type: 'button', class: 'entry', onclick: () => entryForm(e.exo, e.id) },
     withName && disc(exo, colorOf(exo), 'small'),
     h('span', { class: 'txt' },
       withName ? h('strong', {}, exo.name) : h('span', { class: 'when' }, h('strong', {}, cap(day)), h('small', {}, ago)),
-      setsTable(e, exo), e.note && h('small', { class: 'note' }, e.note))));
+      setsTable(e, exo), e.note && h('small', { class: 'note' }, e.note))),
+    iconBtn('trash', `Supprimer ce jour, ${withName ? exo.name : day}`, () => deleteDay(e.id), 'del'));
 }
 function header(title, { up, actions = [], crumbs } = {}) {
   return h('header', { class: 'top' }, up && iconBtn('back', 'Retour', () => goUp(up)),
@@ -45,12 +46,6 @@ function header(title, { up, actions = [], crumbs } = {}) {
 /* ---------- écrans ---------- */
 function home() {
   const roots = children(null), es = st.entriesUnder(null), live = st.openSeance();
-  if (!roots.length) return [header('UwU Sport'), h('section', { class: 'empty' },
-    h('img', { src: 'icons/icon.svg', alt: '', width: 120, height: 120 }),
-    h('p', {}, 'C\'est vide, à toi de tout créer. Commence par une catégorie pour ranger tes exos, ou par un exo direct.'),
-    btn('Créer une catégorie', () => nodeForm({ type: 'cat' }), 'main'), btn('Créer un exo', () => nodeForm({ type: 'exo' }), 'plain'),
-    btn('Remettre les modèles', guard(async () => { await addPresets(); render(); }), 'plain'),
-    btn('Récupérer une sauvegarde', importFile, 'plain'))];
   const recent = [...new Set([...S.nodes.values()].filter((n) => n.type === 'exo' && st.draftOf(n.id)).map((n) => n.id).concat(es.map((e) => e.exo)))].map(node).filter(Boolean).slice(0, 4);
   return [
     header('UwU Sport', { actions: [roots.length > 1 ? iconBtn('sort', 'Changer l\'ordre', () => reorderSheet(null)) : ''] }),
@@ -113,8 +108,8 @@ function importFile() {
     const file = i.files[0]; i.remove(); if (!file) return;
     let raw; try { raw = JSON.parse(await file.text()); } catch { return toast('Ce fichier n\'est pas une sauvegarde UwU.'); }
     const d = st.normalize(raw);
-    const run = (mode) => guard(async (api) => { await st.importData(raw, mode); await api.close(); render(); toast('Sauvegarde importée.'); });
-    if (!S.nodes.size) { await st.importData(raw, 'replace'); render(); return toast('Sauvegarde importée.'); }
+    const run = (mode) => guard(async (api) => { await st.importData(raw, mode); await ensurePresets(); await api.close(); render(); toast('Sauvegarde importée.'); });
+    if (!S.nodes.size) { await st.importData(raw, 'replace'); await ensurePresets(); render(); return toast('Sauvegarde importée.'); }
     sheet('Importer la sauvegarde', (api) => [h('p', { class: 'muted' }, `Elle contient ${d.nodes.size} catégories et exos, ${d.entries.size} enregistrements et ${d.seances.size} séances.`),
       h('button', { type: 'button', class: 'choice', onclick: () => run('merge')(api) }, h('strong', {}, 'Fusionner'), h('span', {}, 'Ajoute ce qui manque. En cas de doublon, le fichier gagne.')),
       h('button', { type: 'button', class: 'choice danger-t', onclick: () => run('replace')(api) }, h('strong', {}, 'Tout remplacer'), h('span', {}, 'Efface ce qui est dans l\'app. Une copie automatique est gardée.'))]);
@@ -134,10 +129,9 @@ function settings() {
         const bs = await st.backups();
         sheet('Copies automatiques', (api) => bs.length ? [h('p', { class: 'muted' }, 'Elles vivent dans l\'app : si tu la désinstalles, elles partent avec.'), h('ul', { class: 'list entries' }, bs.map((b) => row(fmtDate(b.at), `${b.data.entries.length} enregistrements, ${b.reason}`, guard(async () => {
           await api.close();
-          if (await confirmSheet('Restaurer cette copie ?', 'Elle remplace ce qui est dans l\'app. L\'état actuel est copié avant.', 'Restaurer')) { await st.importData(b.data, 'replace'); render(); toast('Copie restaurée.'); }
+          if (await confirmSheet('Restaurer cette copie ?', 'Elle remplace ce qui est dans l\'app. L\'état actuel est copié avant.', 'Restaurer')) { await st.importData(b.data, 'replace'); await ensurePresets(); render(); toast('Copie restaurée.'); }
         }))))] : h('p', { class: 'muted' }, 'Pas encore de copie.'));
       }))), persisted),
-    h('section', {}, h('h2', {}, 'Modèles'), h('ul', { class: 'list entries' }, row('Remettre les modèles', 'Course à pied, Musculation et Calisthénie, s\'ils ne sont plus à l\'accueil', guard(async () => { const n = await addPresets(); toast(n ? 'Modèles ajoutés à l\'accueil.' : 'Ils y sont déjà.'); })))),
     h('section', {}, h('h2', {}, 'App'), h('ul', { class: 'list entries' },
       installEvt && row('Installer l\'app', 'Sur l\'écran d\'accueil', async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); }),
       row('Chercher une mise à jour', `Version ${self.APP_VERSION}`, guard(async () => {
@@ -160,8 +154,7 @@ function render() {
   try { kids = kind === 'c' ? category(id) : kind === 'e' ? exercise(id) : kind === 's' ? seancePage(id, header) : kind === 'seances' ? seancesPage(header) : kind === 'journal' ? journal() : kind === 'reglages' ? settings() : home(); }
   catch (e) { log('error', 'render', e); kids = [header('Erreur', { up: '#/' }), h('p', { class: 'muted' }, 'Cet écran a planté. Tes données sont toujours là. Exporte les logs dans Réglages.')]; }
   v.replaceChildren(...[kids].flat(9).filter(Boolean), h('footer', {}, `v${self.APP_VERSION}`));
-  const empty = !S.nodes.size;
-  $('fab').replaceChildren(...((!kind || kind === 'c') && !empty && (kind !== 'c' || node(id)) ? [h('button', { type: 'button', class: 'fab', 'aria-label': 'Ajouter un exo ou une catégorie', onclick: () => chooseNew(kind === 'c' ? id : null) }, icon('plus'), 'Ajouter')] : []));
+  $('fab').replaceChildren(...((!kind || kind === 'c') && (kind !== 'c' || node(id)) ? [h('button', { type: 'button', class: 'fab', 'aria-label': 'Ajouter un exo ou une catégorie', onclick: () => chooseNew(kind === 'c' ? id : null) }, icon('plus'), 'Ajouter')] : []));
   const tab = kind === 's' ? 'seances' : ['seances', 'journal', 'reglages'].includes(kind) ? kind : '';
   $('tabs').replaceChildren(...[['', 'home', 'Exos'], ['seances', 'list', 'Séances'], ['journal', 'journal', 'Journal'], ['reglages', 'gear', 'Réglages']].map(([k, i, t]) => h('a', { href: '#/' + k, 'aria-current': tab === k ? 'page' : null }, icon(i), t)));
   if (r !== lastRoute) { scrollTo(0, 0); lastRoute = r; }
@@ -202,7 +195,7 @@ async function serviceWorker() {
   try {
     log('info', 'start', { ua: navigator.userAgent, screen: `${innerWidth}x${innerHeight}`, standalone: matchMedia('(display-mode: standalone)').matches });
     await st.load();
-    await seedOnce();
+    await ensurePresets();
     applyTheme(st.getMeta('theme', 'auto'));
     track(); render();
     st.onExternalChange(() => !sheetOpen() && render());

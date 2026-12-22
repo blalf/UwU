@@ -128,3 +128,5 @@ a.entry { color: inherit; text-decoration: none; }
 .sets-t .line { display: grid; grid-template-columns: repeat(var(--n), 1fr); align-items: baseline; gap: 8px; padding: 3px 0; color: var(--muted); font-size: 15.5px; }
 .sets-t .line:has(> small) { grid-template-columns: 20px repeat(var(--n), 1fr); } .sets-t .line + .line { border-top: 1px solid var(--line); }
 .sets-t b { font: 600 25px/1.15 var(--num); color: var(--ink); }
+
+.day { display: flex; align-items: flex-start; } .day .entry { flex: 1; min-width: 0; padding-right: 4px; } .del { color: var(--muted); margin: 1px 4px 0 0; } .del .ico { width: 21px; height: 21px; }

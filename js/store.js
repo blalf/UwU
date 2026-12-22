@@ -54,6 +54,7 @@ export function normalize(raw) {
   raw.nodes.forEach((n, i) => {
     if (!n || typeof n !== 'object' || !n.id) return;
     const o = { id: str(String(n.id)), type: pick(n.type, ['cat', 'exo'], 'cat'), parent: n.parent ? str(String(n.parent)) : null, name: str(n.name, 80) || 'Sans nom', emoji: str(n.emoji, 30), color: COLORS.includes(n.color) ? n.color : null, order: Number.isFinite(n.order) ? n.order : i, created: Number(n.created) || Date.now() };
+    if (n.preset) o.preset = str(n.preset);
     if (o.type === 'exo') { o.multi = !!n.multi; o.fields = cleanFields(n.fields); } else if (n.tpl) o.tpl = { multi: !!n.tpl.multi, fields: cleanFields(n.tpl.fields) };
     nodes.set(o.id, o);
   });
@@ -157,7 +158,9 @@ export async function removeSeance(id, withStats) {
 }
 export const reorder = (ids) => commit('reorder', { putN: ids.map((id, order) => ({ ...node(id), order })) });
 // Les suppressions renvoient de quoi annuler.
+export const isFixed = (id) => subtree(id).some((n) => n.preset);
 export async function removeNode(id) {
+  if (isFixed(id)) throw new Error('les catégories et exos de base ne se suppriment pas.');
   const ns = subtree(id), es = entriesUnder(id);
   await commit('node.delete', { delN: ns.map((n) => n.id), delE: es.map((e) => e.id) });
   return () => commit('node.restore', { putN: ns, putE: es });

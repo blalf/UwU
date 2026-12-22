@@ -25,11 +25,11 @@ with sync_playwright() as p:
     B('Enregistrer une séance').click(); F('Reps').fill('30'); B('Enregistrer').click(); expect(pg.locator('.entry')).to_have_count(1)
     pg.wait_for_function('navigator.serviceWorker.controller'); pg.reload()
     shutil.rmtree(app); shutil.copytree(root, app, ignore=shutil.ignore_patterns('.git', 'tests', 'tools'))
-    tab('Réglages'); pg.locator('.entry', has_text='mise à jour').click(); B('Mettre à jour').click(); expect(pg.locator('footer')).to_have_text('v3.3.0', timeout=15000)
+    tab('Réglages'); pg.locator('.entry', has_text='mise à jour').click(); B('Mettre à jour').click(); expect(pg.locator('footer')).to_have_text('v3.4.0', timeout=15000)
     tab('Exos'); expect(pg.locator('.rack li')).to_have_count(4); pg.locator('.rack a', has_text='Pompes').click(); expect(pg.locator('.entry')).to_have_count(1); expect(pg.locator('.entry').first).to_contain_text('30')
     tab('Exos'); shot('20-accueil')
     # course : champs facultatifs, vitesse calculée ou tapée
-    pg.locator('.rack a', has_text='Course').click()
+    pg.locator('.rack a', has_text='Sortie').click(); pg.locator('.exo a', has_text='Cap').click()
     B('Nouveau jour').click(); F('Distance').fill('10'); F('Temps, min').fill('50'); expect(F('Vitesse, min')).to_have_attribute('placeholder', '5'); expect(F('Vitesse, h')).to_have_count(0); shot('21-course'); B('Enregistrer').click(); no_sheet()
     expect(pg.locator('.entry').first).to_contain_text('50:0010 km5:00 min/km')
     B('Nouveau jour').click(); F('Vitesse, min').fill('6'); F('Vitesse, s').fill('15'); B('Enregistrer').click(); expect(pg.locator('.entry')).to_have_count(2); expect(pg.locator('.entry').first).to_contain_text('6:15 min/km')
@@ -66,7 +66,7 @@ with sync_playwright() as p:
     B('Développé couché, noter').click(); set_(0, '8', '60'); B('Enregistrer').click(); no_sheet()
     # on rouvre pour ajouter une série ; une stat notée ailleurs rejoint la séance en cours
     B('Développé couché, modifier').click(); B('+ Série').click(); set_(1, '6', '65'); B('Enregistrer').click(); no_sheet()
-    tab('Exos'); expect(pg.locator('.live')).to_contain_text('Push'); pg.locator('.rack a', has_text='Course').click(); B('Nouveau jour').click(); F('Distance').fill('2'); B('Enregistrer').click(); no_sheet()
+    tab('Exos'); expect(pg.locator('.live')).to_contain_text('Push'); pg.locator('.rack a', has_text='Sortie').click(); pg.locator('.exo a', has_text='Cap').click(); B('Nouveau jour').click(); F('Distance').fill('2'); B('Enregistrer').click(); no_sheet()
     tab('Séances'); pg.locator('.live').click(); expect(pg.locator('tr')).to_have_count(4); expect(pg.locator('tr').nth(1).locator('td:not(.fill)')).to_have_count(2); pg.wait_for_timeout(3500); shot('27-seance')
     B('Terminer la séance').click(); B('Refaire cette séance').click(); expect(F('Nom')).to_have_value('Push'); B('Commencer avec 4 exos').click(); expect(pg.locator('.ghost').first).to_contain_text('10 reps'); expect(pg.locator('tr.done')).to_have_count(0); pg.wait_for_timeout(3500); shot('28-refaire')
     B('Développé militaire, noter').click(); vide(); set_(0, '12', '40'); B('Enregistrer').click(); expect(pg.locator('tr.done')).to_have_count(1)

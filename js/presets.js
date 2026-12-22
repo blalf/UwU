@@ -1,14 +1,14 @@
-// Modèles posés au premier lancement. Tout reste modifiable et supprimable, et rien n'est recréé après suppression.
+// Catégories et exos de base. Ils portent une clé `preset` : on peut les renommer ou les déplacer, pas les supprimer.
 import * as st from './store.js';
-import { uid } from './store.js';
+import { S, uid } from './store.js';
 
-function course() {
+function sortie() {
   const t = uid(), d = uid();
-  return [{ id: uid(), type: 'exo', parent: null, name: 'Course à pied', emoji: '🏃', color: 'bleu', multi: false, fields: [
+  return [
     { id: t, name: 'Temps', unit: '', kind: 'duration', better: 'none' },
     { id: d, name: 'Distance', unit: 'km', kind: 'number', better: 'up', step: 0.5, main: true },
     { id: uid(), name: 'Vitesse', unit: 'min/km', kind: 'duration', short: true, better: 'down', auto: { op: 'div', a: t, b: d } }, // calculée si laissée vide
-  ] }];
+  ];
 }
 const charge = () => [
   { id: uid(), name: 'Reps', unit: 'reps', kind: 'number', better: 'none', step: 1 },
@@ -34,48 +34,55 @@ const CALI = [
   ['Dos et pecs', '👕', ['Pompes', 'Pompes déclinées', 'Tractions', 'Rowing inversé', 'Superman']],
   ['Autre', '🔥', ['Crunch', 'Relevé de jambes', 'Mountain climber', ['Gainage'], ['Gainage latéral']]],
 ];
-function tree(name, emoji, color, cats, fields) { // un exo entre crochets se tient : on note sa durée
-  // tpl : les nouveaux exos créés là-dedans partent avec les mêmes mesures
-  const root = { id: uid(), type: 'cat', parent: null, name, emoji, color, tpl: { multi: true, fields: fields() } };
-  return [root, ...branches(root, cats, fields)];
-}
-function branches(root, cats, fields, from = 0) {
-  return cats.flatMap(([n, e, exos], i) => {
-    const cat = { id: uid(), type: 'cat', parent: root.id, name: n, emoji: e, color: null, order: from + i };
-    return [cat, ...exos.map((x, k) => ({ id: uid(), type: 'exo', parent: cat.id, name: [x].flat()[0], emoji: '', color: null, order: k, multi: true, fields: Array.isArray(x) ? tenu() : fields() }))];
-  });
-}
-const PRESETS = {
-  course,
-  muscu: () => tree('Musculation', '🏋️', 'rouge', MUSCU, charge),
-  cali: () => tree('Calisthénie', '🤸', 'vert', CALI, corps),
-};
-// Ajoute les modèles dont le nom n'existe pas déjà à l'accueil. Renvoie le nombre ajouté.
-export async function addPresets(keys = Object.keys(PRESETS)) {
-  const have = new Set(st.children(null).map((n) => n.name.trim().toLowerCase()));
-  const sets = keys.map((k) => PRESETS[k]()).filter(([root]) => !have.has(root.name.toLowerCase()));
-  let order = Math.max(-1, ...st.children(null).map((n) => n.order));
-  for (const s of sets) s[0].order = ++order;
-  if (sets.length) await st.addNodes(sets.flat().map((n) => ({ ...n, created: Date.now() })));
-  return sets.length;
-}
-// « Autre » (v3.2.0) dans les Musculation et Calisthénie déjà présentes, même renommées : on les reconnaît à leurs mesures.
-async function addOther() {
-  for (const [field, cats, fields] of [['Poids', MUSCU, charge], ['Lest', CALI, corps]]) {
-    const root = st.children(null, 'cat').find((c) => c.tpl?.fields.some((f) => f.name === field));
-    if (!root) continue;
-    const kids = st.children(root.id), abdos = kids.find((c) => c.type === 'cat' && c.name === 'Abdos');
-    if (kids.some((c) => c.name.trim().toLowerCase() === 'autre')) continue;
-    if (abdos) await st.saveNode({ ...abdos, name: 'Autre' }); // la v3.1.0 l'appelait Abdos
-    else await st.addNodes(branches(root, cats.filter(([n]) => n === 'Autre'), fields, Math.max(-1, ...kids.map((k) => k.order)) + 1).map((n) => ({ ...n, created: Date.now() })));
+// Un exo entre crochets se tient : on note sa durée.
+const TREES = [
+  { key: 'muscu', name: 'Musculation', emoji: '🏋️', color: 'rouge', fields: charge, cats: MUSCU, sign: 'Poids' },
+  { key: 'cali', name: 'Calisthénie', emoji: '🤸', color: 'vert', fields: corps, cats: CALI, sign: 'Lest' },
+];
+const same = (a, b) => a.trim().toLowerCase() === b.toLowerCase();
+
+// Lancé à chaque démarrage et après un import : reconnaît les éléments de base déjà là, recrée les catégories manquantes.
+export async function ensurePresets() {
+  const first = !st.getMeta('presets'), changed = new Map(), all = new Map(S.nodes);
+  const put = (n) => { all.set(n.id, n); changed.set(n.id, n); return n; };
+  const list = () => [...all.values()];
+  const kids = (p) => list().filter((n) => n.parent === p);
+  const claimed = (key) => list().find((n) => n.preset === key);
+  const claim = (key, guess, change = {}) => { // déjà marqué, sinon reconnu puis marqué
+    const n = claimed(key); if (n) return n;
+    const g = list().find((o) => !o.preset && guess(o));
+    return g && put({ ...g, ...change, preset: key });
+  };
+  const make = (key, n) => put({ id: uid(), emoji: '', color: null, created: Date.now(), ...n, preset: key });
+  const edge = (d) => { const o = kids(null).map((n) => n.order); return o.length ? (d < 0 ? Math.min(...o) - 1 : Math.max(...o) + 1) : 0; };
+
+  // Sortie > Cap ou Marche. L'ancien exo « Course à pied » devient Cap avec tout son historique.
+  const run = !claimed('sortie/cap') && list().find((n) => !n.preset && n.type === 'exo' && n.fields.some((f) => f.auto));
+  const out = claim('sortie', (n) => n.type === 'cat' && !n.parent && same(n.name, 'Sortie'))
+    || make('sortie', { type: 'cat', parent: null, name: 'Sortie', emoji: '👟', color: 'bleu', order: run && !run.parent ? run.order : edge(-1), tpl: { multi: false, fields: sortie() } });
+  if (run) put({ ...run, preset: 'sortie/cap', parent: out.id, order: 0, color: null, name: same(run.name, 'Course à pied') ? 'Cap' : run.name });
+  [['cap', 'Cap', '🏃'], ['marche', 'Marche', '🚶']].forEach(([k, name, emoji], order) =>
+    claim(`sortie/${k}`, (n) => n.type === 'exo' && n.parent === out.id && same(n.name, name)) || make(`sortie/${k}`, { type: 'exo', parent: out.id, name, emoji, order, multi: false, fields: sortie() }));
+
+  for (const t of TREES) {
+    const root = claim(t.key, (n) => n.type === 'cat' && !n.parent && n.tpl?.fields.some((f) => f.name === t.sign)) || claim(t.key, (n) => n.type === 'cat' && !n.parent && same(n.name, t.name))
+      || make(t.key, { type: 'cat', parent: null, name: t.name, emoji: t.emoji, color: t.color, order: edge(1), tpl: { multi: true, fields: t.fields() } });
+    t.cats.forEach(([name, emoji, exos], order) => {
+      const key = `${t.key}/${name}`, inRoot = (n) => n.type === 'cat' && n.parent === root.id;
+      let cat = claim(key, (n) => inRoot(n) && same(n.name, name)) || (name === 'Autre' && claim(key, (n) => inRoot(n) && n.name === 'Abdos', { name })); // Abdos : nom de la v3.1.0
+      const fresh = !cat;
+      cat ||= make(key, { type: 'cat', parent: root.id, name, emoji, order });
+      exos.forEach((x, k) => {
+        const exo = [x].flat()[0], id = `${key}/${exo}`;
+        if (claim(id, (n) => n.type === 'exo' && n.parent === cat.id && same(n.name, exo))) return;
+        // Un exo absent d'une catégorie présente a été retiré exprès (avant la v3.4.0), sauf Squat, supprimé par erreur.
+        if (fresh || (first && exo === 'Squat')) make(id, { type: 'exo', parent: cat.id, name: exo, order: k, multi: true, fields: Array.isArray(x) ? tenu() : t.fields() });
+      });
+    });
   }
-}
-// Chaque modèle n'est posé qu'une fois : un modèle ajouté par une mise à jour arrive, un modèle supprimé ne revient pas.
-export async function seedOnce() {
-  const was = st.getMeta('seeded'), done = Array.isArray(was) ? was : was ? ['course', 'muscu'] : []; // texte = avant la v3.1.0
-  const todo = Object.keys(PRESETS).filter((k) => !done.includes(k)), other = !done.includes('autre');
-  if (!todo.length && !other) return;
-  await addPresets(todo);
-  if (other) await addOther();
-  await st.setMeta('seeded', [...done, ...todo, ...(other ? ['autre'] : [])]);
+  if (changed.size) {
+    if (first) await st.backup('avant v3.4.0');
+    await st.addNodes([...changed.values()]);
+  }
+  if (first) await st.setMeta('presets', self.APP_VERSION);
 }

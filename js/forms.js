@@ -243,9 +243,7 @@ export function entryForm(exoId, entryId, seanceId) {
       S.seances.size > 0 && label('Séance', h('select', { onchange: (e) => { f0.seance = e.target.value || null; touch(); } }, h('option', { value: '' }, 'Aucune'),
         [...new Set([group, ...st.seances().slice(0, 30)].filter(Boolean))].map((s) => h('option', { value: s.id, selected: s.id === f0.seance }, `${s.name}, ${x.ago(s.at)}`)))),
       h('div', { class: 'actions sticky' }, entryId && btn('Supprimer', guard(async () => {
-        saved = true; clearTimeout(timer); await st.setMeta(key, undefined);
-        const undo = await st.removeEntry(old.id); await api.close(); self.dispatchEvent(new Event('uwu:render'));
-        toast('Supprimé.', { label: 'Annuler', run: guard(async () => { await undo(); self.dispatchEvent(new Event('uwu:render')); }) });
+        saved = true; await api.close(); await deleteDay(old.id);
       }), 'plain danger-t'), btn('Enregistrer', save, 'main')),
     ];
   }, { cls: 'tall' });
@@ -259,21 +257,29 @@ export function entryForm(exoId, entryId, seanceId) {
   });
 }
 
+export const deleteDay = guard(async (id) => {
+  const e = S.entries.get(id), undo = await st.removeEntry(id);
+  await st.setMeta(st.draftKey(e.exo, id), undefined);
+  self.dispatchEvent(new Event('uwu:render'));
+  toast('Jour supprimé.', { label: 'Annuler', run: guard(async () => { await undo(); self.dispatchEvent(new Event('uwu:render')); }) });
+});
+
 /* ---------- menu d'une catégorie ou d'un exo ---------- */
 export function nodeMenu(id) {
   const n = node(id);
   sheet(n.name, (api) => [
     h('button', { type: 'button', class: 'choice', onclick: async () => { await api.close(); nodeForm({ id }); } }, h('strong', {}, 'Modifier'), h('span', {}, n.type === 'exo' ? 'Nom, emoji, mesures, rangement' : 'Nom, emoji, couleur, rangement')),
     n.type === 'cat' && children(id).length > 1 && h('button', { type: 'button', class: 'choice', onclick: async () => { await api.close(); reorderSheet(id); } }, h('strong', {}, 'Changer l\'ordre')),
-    h('button', { type: 'button', class: 'choice danger-t', onclick: guard(async () => {
-      await api.close();
-      const exos = st.subtree(id).filter((c) => c.type === 'exo' && c.id !== id).length, es = st.entriesUnder(id).length;
-      const what = [exos && plural(exos, 'exo'), es && plural(es, 'enregistrement')].filter(Boolean).join(' et ');
-      if (what && !(await confirmSheet(`Supprimer « ${n.name} » ?`, `Ça supprime aussi ${what}.`, 'Supprimer'))) return;
-      const undo = await st.removeNode(id);
-      location.replace(n.parent ? `#/c/${n.parent}` : '#/');
-      toast(`« ${n.name} » supprimé.`, { label: 'Annuler', run: guard(async () => { await undo(); self.dispatchEvent(new Event('uwu:render')); }) });
-    }) }, h('strong', {}, 'Supprimer')),
+    st.isFixed(id) ? h('p', { class: 'muted' }, n.type === 'exo' ? 'Exo de base, il ne se supprime pas. Pour effacer un jour, utilise la corbeille à côté de ce jour.' : 'Catégorie de base, elle ne se supprime pas.')
+      : h('button', { type: 'button', class: 'choice danger-t', onclick: guard(async () => {
+        await api.close();
+        const exos = st.subtree(id).filter((c) => c.type === 'exo' && c.id !== id).length, es = st.entriesUnder(id).length;
+        const what = [exos && plural(exos, 'exo'), es && plural(es, 'jour noté', 'jours notés')].filter(Boolean).join(' et ');
+        if (!(await confirmSheet(`Supprimer « ${n.name} » ?`, what ? `Ça supprime aussi ${what}.` : n.type === 'exo' ? 'L\'exo disparaît de l\'app.' : 'La catégorie disparaît de l\'app.', 'Supprimer'))) return;
+        const undo = await st.removeNode(id);
+        location.replace(n.parent ? `#/c/${n.parent}` : '#/');
+        toast(`« ${n.name} » supprimé.`, { label: 'Annuler', run: guard(async () => { await undo(); self.dispatchEvent(new Event('uwu:render')); }) });
+      }) }, h('strong', {}, n.type === 'exo' ? 'Supprimer l\'exo' : 'Supprimer la catégorie')),
   ]);
 }
 function sortable(items) {
