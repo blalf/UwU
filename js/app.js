@@ -51,7 +51,7 @@ function home() {
     btn('Créer une catégorie', () => nodeForm({ type: 'cat' }), 'main'), btn('Créer un exo', () => nodeForm({ type: 'exo' }), 'plain'),
     btn('Remettre les modèles', guard(async () => { await addPresets(); render(); }), 'plain'),
     btn('Récupérer une sauvegarde', importFile, 'plain'))];
-  const recent = [...new Set([...S.meta.keys()].filter((k) => k.startsWith('draft:')).map((k) => k.slice(6)).concat(es.map((e) => e.exo)))].map(node).filter(Boolean).slice(0, 4);
+  const recent = [...new Set([...S.nodes.values()].filter((n) => n.type === 'exo' && st.draftOf(n.id)).map((n) => n.id).concat(es.map((e) => e.exo)))].map(node).filter(Boolean).slice(0, 4);
   return [
     header('UwU Sport', { actions: [roots.length > 1 ? iconBtn('sort', 'Changer l\'ordre', () => reorderSheet(null)) : ''] }),
     live && h('a', { class: 'live', href: `#/s/${live.id}` }, h('span', {}, h('strong', {}, live.name), h('small', {}, 'Séance en cours')), icon('next')),

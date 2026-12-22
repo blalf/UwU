@@ -82,13 +82,13 @@ with sync_playwright() as p:
     seance([('12', '12'), ('12,5', '8')], '2026-12-03T18:00')
     seance([('12', '12'), ('14', '8'), ('14', '7')], '2026-12-14T18:00')
 
-    # brouillon gardé si l'app est tuée en pleine séance, bouton retour, saisie invalide
-    B('Nouveau jour').click(); expect(pg.locator('.set')).to_have_count(3)
-    S(0).get_by_role('button', name='Plus, Poids').click(); expect(S(0).get_by_label('Poids', exact=True)).to_have_value('13')
+    # saisie gardée si l'app est tuée en pleine séance, bouton retour, saisie invalide
+    B('Nouveau jour').click(); expect(pg.locator('.set')).to_have_count(1)
+    S(0).get_by_role('button', name='Plus, Poids').click(); expect(S(0).get_by_label('Poids', exact=True)).to_have_value('1')
     S(0).get_by_label('Répétitions', exact=True).fill('10'); shot('05-seance'); pg.wait_for_timeout(400); pg.reload()
     B('Reprendre la saisie en cours').click(); expect(S(0).get_by_label('Répétitions', exact=True)).to_have_value('10')
     pg.go_back(); no_sheet(); title('Curl haltères')
-    B('Reprendre la saisie en cours').click(); B('Reprendre').click(); expect(S(2).get_by_label('Poids', exact=True)).to_have_value('14')
+    B('Nouveau jour').click(); expect(S(0).get_by_label('Répétitions', exact=True)).to_have_value(''); S(0).get_by_label('Répétitions', exact=True).fill('12')
     S(0).get_by_label('Poids', exact=True).fill('abc'); B('Enregistrer').click()
     expect(pg.locator('.toast')).to_contain_text('nombre'); expect(pg.locator('dialog')).to_have_count(1)
     S(0).get_by_label('Poids', exact=True).fill('15'); B('Enregistrer').click()

@@ -141,9 +141,9 @@ export function saveEntry(e) { // une stat rangée dans une séance ajoute l'exo
   return commit('entry.save', { putE: [e], putS: s && !s.exos.includes(e.exo) ? [{ ...s, exos: [...s.exos, e.exo] }] : [] });
 }
 export const seances = () => [...S.seances.values()].sort((a, b) => b.at - a.at);
-// Saisie pas encore enregistrée : une par exo pour un nouveau jour, une par jour rouvert.
+// Saisie gardée uniquement si l'app est coupée en plein milieu, et pendant 12 h max. Fermer la fiche la jette.
 export const draftKey = (exo, entry) => `draft:${exo}${entry ? ':' + entry : ''}`;
-export const draftOf = (exo, entry) => { const d = getMeta(draftKey(exo, entry)); return d && !d.entry ? d : null; }; // d.entry : ancien format de la v3.0.0
+export const draftOf = (exo, entry) => { const d = getMeta(draftKey(exo, entry)); return d && Date.now() - (d.t || 0) < 432e5 ? d : null; };
 export const openSeance = () => seances().find((s) => !s.end);
 export const seanceEntries = (id) => [...S.entries.values()].filter((e) => e.seance === id).sort((a, b) => a.at - b.at);
 export function saveSeance(s) { // retirer un exo de la séance garde ses stats, juste plus rangées là

@@ -25,7 +25,7 @@ with sync_playwright() as p:
     B('Enregistrer une séance').click(); F('Reps').fill('30'); B('Enregistrer').click(); expect(pg.locator('.entry')).to_have_count(1)
     pg.wait_for_function('navigator.serviceWorker.controller'); pg.reload()
     shutil.rmtree(app); shutil.copytree(root, app, ignore=shutil.ignore_patterns('.git', 'tests', 'tools'))
-    tab('Réglages'); pg.locator('.entry', has_text='mise à jour').click(); B('Mettre à jour').click(); expect(pg.locator('footer')).to_have_text('v3.2.0', timeout=15000)
+    tab('Réglages'); pg.locator('.entry', has_text='mise à jour').click(); B('Mettre à jour').click(); expect(pg.locator('footer')).to_have_text('v3.3.0', timeout=15000)
     tab('Exos'); expect(pg.locator('.rack li')).to_have_count(4); pg.locator('.rack a', has_text='Pompes').click(); expect(pg.locator('.entry')).to_have_count(1); expect(pg.locator('.entry').first).to_contain_text('30')
     tab('Exos'); shot('20-accueil')
     # course : champs facultatifs, vitesse calculée ou tapée
@@ -49,8 +49,12 @@ with sync_playwright() as p:
     pg.locator('.entry').first.click(); expect(pg.locator('.set').nth(1).get_by_label('Poids', exact=True)).to_have_value('22,5'); B('Annuler ces changements').click(); expect(pg.locator('.set')).to_have_count(1)
     B('+ Série').click(); set_(1, '8', '22,5'); B('+ Série').click(); set_(2, '6', '25'); B('Enregistrer').click(); no_sheet()
     expect(pg.locator('.entry')).to_have_count(1); expect(pg.locator('.entry').first.locator('.sets-t .line')).to_have_count(3); pg.wait_for_timeout(3500); shot('31-series')
-    # le bouton crée toujours un nouveau jour, avec les anciens chiffres en gris
-    B('Nouveau jour').click(); expect(pg.locator('.set')).to_have_count(3); expect(pg.locator('.set').nth(2).get_by_label('Poids', exact=True)).to_have_value(''); expect(pg.locator('.set').nth(2).get_by_label('Poids', exact=True)).to_have_attribute('placeholder', '25'); set_(0, '5', '30'); B('Enregistrer').click(); no_sheet()
+    # le bouton crée toujours un nouveau jour, vide. Fermer sans enregistrer ne laisse rien derrière, sauf si on annule
+    vide = lambda: (expect(pg.locator('.set')).to_have_count(1), [(expect(pg.locator('.set input').nth(k)).to_have_value(''), expect(pg.locator('.set input').nth(k)).to_have_attribute('placeholder', '')) for k in (0, 1)])
+    B('Nouveau jour').click(); vide(); shot('35-vide'); set_(0, '9', '99'); pg.wait_for_timeout(400); pg.go_back(); no_sheet(); expect(pg.locator('.toast')).to_contain_text("Rien n'a été enregistré"); B('Nouveau jour').click(); vide(); B('Fermer').click(); no_sheet()
+    B('Retour').click(); title('Épaules'); B('Noter mes stats, Shrugs').click(); vide(); set_(0, '9', '99'); B('Fermer').click(); no_sheet(); B('Reprendre').click(); expect(pg.locator('.set').first.get_by_label('Poids', exact=True)).to_have_value('99'); B('Fermer').click(); no_sheet()
+    pg.locator('.exo a', has_text='Shrugs').click(); title('Shrugs')
+    B('Nouveau jour').click(); set_(0, '5', '30'); B('Enregistrer').click(); no_sheet()
     expect(pg.locator('.entry')).to_have_count(2); pg.locator('.entry').first.click(); expect(pg.locator('.set')).to_have_count(1); B('Supprimer').click(); expect(pg.locator('.entry')).to_have_count(1)
     tab('Journal'); expect(pg.locator('.entry', has_text='Shrugs')).to_have_count(1); expect(pg.locator('.entry', has_text='Shrugs').locator('.sets-t .line')).to_have_count(3)
     # séance
@@ -65,7 +69,7 @@ with sync_playwright() as p:
     tab('Exos'); expect(pg.locator('.live')).to_contain_text('Push'); pg.locator('.rack a', has_text='Course').click(); B('Nouveau jour').click(); F('Distance').fill('2'); B('Enregistrer').click(); no_sheet()
     tab('Séances'); pg.locator('.live').click(); expect(pg.locator('tr')).to_have_count(4); expect(pg.locator('tr').nth(1).locator('td:not(.fill)')).to_have_count(2); pg.wait_for_timeout(3500); shot('27-seance')
     B('Terminer la séance').click(); B('Refaire cette séance').click(); expect(F('Nom')).to_have_value('Push'); B('Commencer avec 4 exos').click(); expect(pg.locator('.ghost').first).to_contain_text('10 reps'); expect(pg.locator('tr.done')).to_have_count(0); pg.wait_for_timeout(3500); shot('28-refaire')
-    B('Développé militaire, noter').click(); B('Reprendre').click(); expect(pg.locator('.set').nth(2).get_by_label('Poids', exact=True)).to_have_value('42,5'); B('Enregistrer').click(); expect(pg.locator('tr.done')).to_have_count(1)
+    B('Développé militaire, noter').click(); vide(); set_(0, '12', '40'); B('Enregistrer').click(); expect(pg.locator('tr.done')).to_have_count(1)
     B('Gérer cette séance').click(); pg.locator('.choice', has_text='Supprimer la séance').first.click(); expect(pg.locator('.list li')).to_have_count(1); B('Annuler').click(); expect(pg.locator('.live')).to_be_visible()
     tab('Exos'); pg.locator('.rack a', has_text='Musculation').click(); pg.locator('.rack a', has_text='Épaules').click(); pg.locator('.exo a', has_text='militaire').click(); expect(pg.locator('.entry')).to_have_count(2); shot('29-exo')
     pg.reload(); expect(pg.locator('.entry')).to_have_count(2)

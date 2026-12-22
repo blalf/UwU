@@ -168,10 +168,10 @@ export function entryForm(exoId, entryId, seanceId) {
   const rawSet = (s) => Object.fromEntries(fields.map((f) => [f.id, toRaw(s[f.id], f)]));
   const f0 = old && !draft
     ? { at: old.at, note: old.note, seance: into, rows: old.sets.length ? old.sets.map(rawSet) : [{}] }
-    : draft ? { ...structuredClone(draft), ...(into ? { seance: into } : {}) } : { at: startAt, seance: into, note: '', rows: exo.multi && last?.sets.length ? last.sets.map(() => ({})) : [{}] };
-  const ghost = (i) => last?.sets[i] || last?.sets.at(-1) || {};
-  let saved = false, timer;
-  const touch = () => { clearTimeout(timer); timer = setTimeout(() => !saved && st.setMeta(key, structuredClone(f0)).catch(() => {}), 250); };
+    : draft ? { ...structuredClone(draft), ...(into ? { seance: into } : {}) } : { at: startAt, seance: into, note: '', rows: [{}] }; // un nouveau jour part vide
+  let saved = false, touched = !!draft, timer;
+  const keep = () => st.setMeta(key, { ...structuredClone(f0), t: Date.now() });
+  const touch = () => { touched = true; clearTimeout(timer); timer = setTimeout(() => !saved && keep().catch(() => {}), 250); };
 
   const form = sheet(exo.name, (api) => {
     api.el.dataset.c = colorOf(exo);
@@ -179,25 +179,23 @@ export function entryForm(exoId, entryId, seanceId) {
     let autos = [];
     const computed = (f, r) => x.setValue(Object.fromEntries(fields.filter((o) => o !== f).map((o) => [o.id, fromRaw(r[o.id], o) ?? undefined])), f, exo.fields);
     const input = (f, r, i) => {
-      const g = ghost(i)[f.id];
       if (f.kind === 'duration') {
-        const gr = g == null ? null : split(g, f);
         if (!Array.isArray(r[f.id])) r[f.id] = ['', '', ''];
         const box = h('div', { class: 'num', role: 'group', 'aria-label': f.name }, h('span', {}, f.name + (f.unit ? ` (${f.unit})` : '')),
           h('div', { class: 'time' }, ['h', 'min', 's'].map((u, k) => !(f.short && !k) && h('label', {},
-            h('input', { inputmode: 'numeric', value: r[f.id][k], placeholder: gr ? String(gr[k]) : '0', 'aria-label': `${f.name}, ${u}`, 'data-f': f.id, maxlength: 4, onfocus: (e) => e.target.select(), oninput: (e) => { r[f.id][k] = e.target.value.trim(); e.target.removeAttribute('aria-invalid'); touch(); } }), u))));
+            h('input', { inputmode: 'numeric', value: r[f.id][k], placeholder: '0', 'aria-label': `${f.name}, ${u}`, 'data-f': f.id, maxlength: 4, onfocus: (e) => e.target.select(), oninput: (e) => { r[f.id][k] = e.target.value.trim(); e.target.removeAttribute('aria-invalid'); touch(); } }), u))));
         if (f.auto) autos.push(() => {
-          const v = computed(f, r), p = v == null ? gr : split(v, f);
+          const v = computed(f, r), p = v == null ? null : split(v, f);
           box.querySelectorAll('input').forEach((el, k) => (el.placeholder = p ? p[f.short ? k + 1 : k] : 0));
         });
         return box;
       }
-      const inp = h('input', { inputmode: 'decimal', value: r[f.id] || '', placeholder: g == null ? '' : toRaw(g, f), 'aria-label': f.name, 'data-f': f.id, autocomplete: 'off', onfocus: (e) => e.target.select(), oninput: (e) => { r[f.id] = e.target.value.trim(); inp.removeAttribute('aria-invalid'); touch(); } });
+      const inp = h('input', { inputmode: 'decimal', value: r[f.id] || '', placeholder: '', 'aria-label': f.name, 'data-f': f.id, autocomplete: 'off', onfocus: (e) => e.target.select(), oninput: (e) => { r[f.id] = e.target.value.trim(); inp.removeAttribute('aria-invalid'); touch(); } });
       if (f.auto) autos.push(() => { // affiche en gris la valeur calculée
         const v = computed(f, r);
         inp.placeholder = v == null ? 'auto' : toRaw(v, f);
       });
-      const bump = (d) => () => { const v = x.parseNum(inp.value) ?? g ?? 0; inp.value = r[f.id] = toRaw(Math.max(0, +(v + d * (f.step || 1)).toFixed(4)), f); inp.removeAttribute('aria-invalid'); autos.forEach((a) => a()); touch(); };
+      const bump = (d) => () => { const v = x.parseNum(inp.value) ?? 0; inp.value = r[f.id] = toRaw(Math.max(0, +(v + d * (f.step || 1)).toFixed(4)), f); inp.removeAttribute('aria-invalid'); autos.forEach((a) => a()); touch(); };
       return h('div', { class: 'num' }, h('span', {}, f.name + (f.unit && f.unit.toLowerCase() !== f.name.toLowerCase() ? ` (${f.unit})` : '')),
         h('div', { class: 'step' }, iconBtn('minus', `Moins, ${f.name}`, bump(-1)), inp, iconBtn('plus', `Plus, ${f.name}`, bump(1))));
     };
@@ -235,9 +233,9 @@ export function entryForm(exoId, entryId, seanceId) {
     });
     return [
       !old && last && fields.length > 0 && h('div', { class: 'last' },
-        h('span', {}, `${x.ago(last.at)[0].toUpperCase() + x.ago(last.at).slice(1)} : ${x.summary(last, exo)}`),
-        btn('Reprendre', () => { f0.rows = (last.sets.length ? last.sets : [{}]).map(rawSet); draw(); touch(); }, 'plain small')),
-      draft && h('p', { class: 'muted' }, 'Saisie commencée, reprise là où tu en étais. ', h('button', { type: 'button', class: 'link', onclick: guard(async () => { clearTimeout(timer); await st.setMeta(key, undefined); await api.close(); entryForm(exoId, entryId, seanceId); }) }, entryId ? 'Annuler ces changements' : 'Repartir de zéro')),
+        h('span', {}, `Dernière fois (${x.ago(last.at)}) : ${x.summary(last, exo)}`),
+      ),
+      draft && h('p', { class: 'muted' }, 'Saisie commencée, reprise là où tu en étais. ', h('button', { type: 'button', class: 'link', onclick: guard(async () => { touched = false; await api.close(); entryForm(exoId, entryId, seanceId); }) }, entryId ? 'Annuler ces changements' : 'Repartir de zéro')),
       fields.length ? rows : h('p', { class: 'muted' }, 'Cet exo n\'a pas de mesure, tu enregistres juste que tu l\'as fait.'),
       exo.multi && fields.length > 0 && btn('+ Série', () => { f0.rows.push(structuredClone(f0.rows.at(-1) || {})); draw(); touch(); rows.lastChild.scrollIntoView({ block: 'nearest' }); }, 'plain wide'),
       label('Note', h('textarea', { rows: 2, value: f0.note, maxlength: 2000, oninput: (e) => { f0.note = e.target.value; touch(); } })),
@@ -251,7 +249,14 @@ export function entryForm(exoId, entryId, seanceId) {
       }), 'plain danger-t'), btn('Enregistrer', save, 'main')),
     ];
   }, { cls: 'tall' });
-  return form.done.then(() => self.dispatchEvent(new Event('uwu:render')));
+  return form.done.then(async () => {
+    clearTimeout(timer);
+    if (!saved) {
+      await st.setMeta(key, undefined);
+      if (touched) toast('Rien n\'a été enregistré.', { label: 'Reprendre', run: guard(async () => { await keep(); entryForm(exoId, entryId, seanceId); }) });
+    }
+    self.dispatchEvent(new Event('uwu:render'));
+  });
 }
 
 /* ---------- menu d'une catégorie ou d'un exo ---------- */
