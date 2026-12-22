@@ -32,6 +32,6 @@ Pas de build : HTML, CSS et modules JS servis tels quels. `python3 -m http.serve
 - **Version** : la changer dans `js/version.js`, et seulement là. C'est ce qui déclenche la mise à jour sur le téléphone, donc à faire à chaque push. Un nouveau fichier doit être ajouté à la liste de `sw.js`.
 - **Format des données** : `SCHEMA` et `MIGRATIONS` dans `js/store.js`. Ne jamais renommer la base `uwu-sport`.
 - **Stockage partagé** : toutes les apps de blalf.github.io partagent la même origine. Garder le préfixe `uwu-sport` sur la base et les caches, et ne jamais toucher aux autres.
-- **Tests** : `node tests/unit.mjs` , `python3 tests/e2e.py`, `tests/seances.py` et `tests/migration.py` (Playwright et Chrome).
+- **Tests** : `node tests/unit.mjs` , `python3 tests/e2e.py`, `tests/seances.py`, `tests/migration.py` et `tests/abdos.py` (Playwright et Chrome).
 
 Police Barlow (OFL), données emoji emojibase (MIT).

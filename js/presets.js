@@ -19,6 +19,7 @@ const MUSCU = [
   ['Jambes', '🦵', ['Squat', 'Presse à cuisses', 'Fentes', 'Soulevé de terre roumain', 'Leg extension', 'Leg curl', 'Mollets debout']],
   ['Épaules', '🤷', ['Développé militaire', 'Élévations latérales', 'Oiseau', 'Face pull']],
   ['Dos et pecs', '👕', ['Développé couché', 'Développé incliné', 'Écarté à la poulie', 'Tractions', 'Tirage vertical', 'Rowing barre']],
+  ['Autre', '🔥', ['Crunch à la poulie', 'Relevé de jambes suspendu', ['Gainage']]],
 ];
 // Au poids du corps : le lest est facultatif, et les exos tenus se notent en durée.
 const corps = () => [
@@ -31,15 +32,18 @@ const CALI = [
   ['Jambes', '🦵', ['Squat', 'Fentes', 'Squat bulgare', 'Pont fessier', 'Mollets debout', ['Chaise contre un mur']]],
   ['Épaules', '🤷', ['Pompes pike', 'Pompes en équilibre au mur', ['Équilibre au mur']]],
   ['Dos et pecs', '👕', ['Pompes', 'Pompes déclinées', 'Tractions', 'Rowing inversé', 'Superman']],
-  ['Abdos', '🔥', ['Crunch', 'Relevé de jambes', 'Mountain climber', ['Gainage'], ['Gainage latéral']]],
+  ['Autre', '🔥', ['Crunch', 'Relevé de jambes', 'Mountain climber', ['Gainage'], ['Gainage latéral']]],
 ];
 function tree(name, emoji, color, cats, fields) { // un exo entre crochets se tient : on note sa durée
   // tpl : les nouveaux exos créés là-dedans partent avec les mêmes mesures
   const root = { id: uid(), type: 'cat', parent: null, name, emoji, color, tpl: { multi: true, fields: fields() } };
-  return [root, ...cats.flatMap(([n, e, exos], i) => {
-    const cat = { id: uid(), type: 'cat', parent: root.id, name: n, emoji: e, color: null, order: i };
+  return [root, ...branches(root, cats, fields)];
+}
+function branches(root, cats, fields, from = 0) {
+  return cats.flatMap(([n, e, exos], i) => {
+    const cat = { id: uid(), type: 'cat', parent: root.id, name: n, emoji: e, color: null, order: from + i };
     return [cat, ...exos.map((x, k) => ({ id: uid(), type: 'exo', parent: cat.id, name: [x].flat()[0], emoji: '', color: null, order: k, multi: true, fields: Array.isArray(x) ? tenu() : fields() }))];
-  })];
+  });
 }
 const PRESETS = {
   course,
@@ -55,11 +59,23 @@ export async function addPresets(keys = Object.keys(PRESETS)) {
   if (sets.length) await st.addNodes(sets.flat().map((n) => ({ ...n, created: Date.now() })));
   return sets.length;
 }
+// « Autre » (v3.2.0) dans les Musculation et Calisthénie déjà présentes, même renommées : on les reconnaît à leurs mesures.
+async function addOther() {
+  for (const [field, cats, fields] of [['Poids', MUSCU, charge], ['Lest', CALI, corps]]) {
+    const root = st.children(null, 'cat').find((c) => c.tpl?.fields.some((f) => f.name === field));
+    if (!root) continue;
+    const kids = st.children(root.id), abdos = kids.find((c) => c.type === 'cat' && c.name === 'Abdos');
+    if (kids.some((c) => c.name.trim().toLowerCase() === 'autre')) continue;
+    if (abdos) await st.saveNode({ ...abdos, name: 'Autre' }); // la v3.1.0 l'appelait Abdos
+    else await st.addNodes(branches(root, cats.filter(([n]) => n === 'Autre'), fields, Math.max(-1, ...kids.map((k) => k.order)) + 1).map((n) => ({ ...n, created: Date.now() })));
+  }
+}
 // Chaque modèle n'est posé qu'une fois : un modèle ajouté par une mise à jour arrive, un modèle supprimé ne revient pas.
 export async function seedOnce() {
   const was = st.getMeta('seeded'), done = Array.isArray(was) ? was : was ? ['course', 'muscu'] : []; // texte = avant la v3.1.0
-  const todo = Object.keys(PRESETS).filter((k) => !done.includes(k));
-  if (!todo.length) return;
+  const todo = Object.keys(PRESETS).filter((k) => !done.includes(k)), other = !done.includes('autre');
+  if (!todo.length && !other) return;
   await addPresets(todo);
-  await st.setMeta('seeded', [...done, ...todo]);
+  if (other) await addOther();
+  await st.setMeta('seeded', [...done, ...todo, ...(other ? ['autre'] : [])]);
 }

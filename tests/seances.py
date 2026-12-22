@@ -25,7 +25,7 @@ with sync_playwright() as p:
     B('Enregistrer une séance').click(); F('Reps').fill('30'); B('Enregistrer').click(); expect(pg.locator('.entry')).to_have_count(1)
     pg.wait_for_function('navigator.serviceWorker.controller'); pg.reload()
     shutil.rmtree(app); shutil.copytree(root, app, ignore=shutil.ignore_patterns('.git', 'tests', 'tools'))
-    tab('Réglages'); pg.locator('.entry', has_text='mise à jour').click(); B('Mettre à jour').click(); expect(pg.locator('footer')).to_have_text('v3.1.0', timeout=15000)
+    tab('Réglages'); pg.locator('.entry', has_text='mise à jour').click(); B('Mettre à jour').click(); expect(pg.locator('footer')).to_have_text('v3.2.0', timeout=15000)
     tab('Exos'); expect(pg.locator('.rack li')).to_have_count(4); pg.locator('.rack a', has_text='Pompes').click(); expect(pg.locator('.entry')).to_have_count(1); expect(pg.locator('.entry').first).to_contain_text('30')
     tab('Exos'); shot('20-accueil')
     # course : champs facultatifs, vitesse calculée ou tapée
@@ -35,7 +35,7 @@ with sync_playwright() as p:
     B('Nouveau jour').click(); F('Vitesse, min').fill('6'); F('Vitesse, s').fill('15'); B('Enregistrer').click(); expect(pg.locator('.entry')).to_have_count(2); expect(pg.locator('.entry').first).to_contain_text('6:15 min/km')
     # calisthénie : reps avec lest facultatif, exos tenus en durée
     tab('Exos'); pg.locator('.rack a', has_text='Calisthénie').click(); expect(pg.locator('.rack li')).to_have_count(5); shot('33-cali')
-    pg.locator('.rack a', has_text='Abdos').click(); title('Abdos'); shot('34-abdos'); pg.get_by_role('link', name='Gainage Rien').click(); title('Gainage')
+    pg.locator('.rack a', has_text='Autre').click(); title('Autre'); shot('34-abdos'); pg.get_by_role('link', name='Gainage Rien').click(); title('Gainage')
     B('Nouveau jour').click(); F('Durée, min').fill('1'); F('Durée, s').fill('15'); B('Enregistrer').click(); expect(pg.locator('.entry')).to_contain_text('1:15')
     tab('Exos'); pg.locator('.rack a', has_text='Calisthénie').click(); pg.locator('.rack a', has_text='Dos et pecs').click(); pg.locator('.exo a').first.click(); title('Pompes')
     B('Nouveau jour').click(); F('Reps').fill('20'); B('Enregistrer').click(); expect(pg.locator('.sets-t .line')).to_have_text('120 reps')

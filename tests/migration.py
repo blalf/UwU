@@ -27,6 +27,9 @@ with sync_playwright() as p:
     expect(pg.locator('.entry')).to_have_count(1); expect(pg.locator('.entry').first.locator('.sets-t .line')).to_have_text(['110 reps', '28 reps', '36 reps'])
     pg.reload(); expect(pg.locator('.entry')).to_have_count(1)
     pg.get_by_role('link', name='Exos').click(); pg.locator('.rack a', has_text='Course').click(); expect(pg.locator('.entry')).to_contain_text('6:00 min/km')
+    # « Autre » arrive dans la Musculation déjà là, une seule fois
+    pg.get_by_role('link', name='Exos').click(); pg.locator('.rack a', has_text='Musculation').click(); expect(pg.locator('.rack li')).to_have_count(5); expect(pg.locator('.rack li').last).to_contain_text('Autre')
+    pg.reload(); expect(pg.locator('.rack li')).to_have_count(5)
     # la calisthénie arrive avec la mise à jour, et ne revient pas si on la supprime
     pg.get_by_role('link', name='Exos').click(); expect(pg.locator('.rack li')).to_have_count(3); pg.locator('.rack a', has_text='Calisthénie').click(); B('Gérer cette catégorie').click(); pg.locator('.choice', has_text='Supprimer').click(); B('Supprimer').click()
     expect(pg.locator('.rack li')).to_have_count(2); pg.reload(); expect(pg.locator('.rack li')).to_have_count(2)
